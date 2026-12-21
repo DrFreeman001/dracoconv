@@ -44,6 +44,7 @@ class ConvertPage(QWidget):
         self._items: list[PlanItem] = []
         self._status: tuple[str, dict] = ("gui.convert.idle", {})
         self._done = 0
+        self.last_journal: Path | None = None
 
         self.originals_group_box = QGroupBox()
         self.originals_group = QButtonGroup(self)
@@ -230,10 +231,14 @@ class ConvertPage(QWidget):
         journal.add_plan(self._items, settings, options)
         self._launch(journal, settings, options)
 
-    def retry_failed(self) -> None:
-        """Relance les fichiers en échec du dernier lot."""
-        journal = self.state.journal
-        if self._worker is not None or journal is None or journal.retry_failed() == 0:
+    def retry_failed(self, path: Path | None = None) -> None:
+        """Relance les fichiers en échec d'un lot : celui de ce journal, ou le dernier."""
+        path = path or self.last_journal
+        if self._worker is not None or path is None or not Path(path).exists():
+            return
+        journal = Journal(path)
+        if journal.retry_failed() == 0:
+            journal.close()
             return
         # Le lot est relancé dans le mode où il a été préparé, quels que soient les boutons actuels.
         options = journal.options() or self.options()
@@ -271,15 +276,25 @@ class ConvertPage(QWidget):
         self._set_status("gui.convert.running", done=self._done, total=total)
         self.progressed.emit(self._done, total)
 
+    def _close_journal(self) -> None:
+        """Rend le fichier du lot : Windows garde verrouillé un journal resté ouvert."""
+        journal, self.state.journal = self.state.journal, None
+        if journal is not None:
+            self.last_journal = journal.path
+            journal.close()
+
     def _on_finished(self, summary: dict) -> None:
+        if self._worker is None:  # fenêtre fermée pendant le lot
+            return
         self.activity.stop()
         self._worker = None
+        self._close_journal()
         if summary.get("paused"):
             self._set_status("gui.convert.paused", reason_code=summary["paused"])
         else:
             self._set_status("gui.convert.finished",
                              **{k: summary[k] for k in ("done", "skipped", "failed", "pending")})
-        self.journal_changed.emit(self.state.journal)
+        self.journal_changed.emit(self.last_journal)
         self.refresh_plan()
         self.finished.emit(summary)
         self.running_changed.emit(False)
@@ -287,6 +302,7 @@ class ConvertPage(QWidget):
     def _on_failed(self, message: str) -> None:
         self.activity.stop()
         self._worker = None
+        self._close_journal()
         self.status_label.setText(message)
         self._update_buttons()
         self.progressed.emit(-1, 0)
@@ -303,6 +319,9 @@ class ConvertPage(QWidget):
         if self._worker is not None:
             self._worker.request_stop()
             self._worker.wait()
+            self._worker = None
+            self.activity.stop()
+        self._close_journal()
 
     # -- langue --------------------------------------------------------------------------------
 

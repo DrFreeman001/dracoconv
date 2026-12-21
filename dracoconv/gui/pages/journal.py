@@ -1,6 +1,7 @@
 """Étape 5 : résultats du lot, filtres, export, relance des échecs."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from PySide6.QtCore import Signal
@@ -22,7 +23,7 @@ class JournalPage(QWidget):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.journal: Journal | None = None
+        self.path: Path | None = None  # journal affiché ; ouvert seulement le temps de le lire
         self.summary_label = QLabel()
         self.summary_label.setWordWrap(True)
         self.filter_label = QLabel()
@@ -50,13 +51,26 @@ class JournalPage(QWidget):
         self.retry_failed_button.clicked.connect(self.retry_requested.emit)
         self.retranslate()
 
-    def load(self, journal: Journal | None) -> None:
-        self.journal = journal
+    def load(self, source: Path | Journal | None) -> None:
+        self.path = source.path if isinstance(source, Journal) else source
         self._fill()
 
     def export_to(self, path: Path) -> None:
-        if self.journal is not None:
-            self.journal.export_csv(Path(path))
+        with self._opened() as journal:
+            if journal is not None:
+                journal.export_csv(Path(path))
+
+    @contextmanager
+    def _opened(self):
+        """Journal affiché, refermé aussitôt lu ; None s'il n'y en a pas."""
+        if self.path is None or not self.path.exists():
+            yield None
+            return
+        journal = Journal(self.path)
+        try:
+            yield journal
+        finally:
+            journal.close()
 
     def _ask_export(self) -> None:
         name, _ = QFileDialog.getSaveFileName(self, tr("gui.journal.export"), "journal.csv", "CSV (*.csv)")
@@ -65,7 +79,10 @@ class JournalPage(QWidget):
 
     def _fill(self) -> None:
         self.table.setRowCount(0)
-        journal = self.journal
+        with self._opened() as journal:
+            self._show(journal)
+
+    def _show(self, journal: Journal | None) -> None:
         self.export_button.setEnabled(journal is not None)
         if journal is None:
             self.summary_label.setText(tr("gui.journal.empty"))
