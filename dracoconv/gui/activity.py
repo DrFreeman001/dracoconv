@@ -8,7 +8,7 @@ class ActivityBar(QProgressBar):
         super().__init__(parent)
         self.setRange(0, 0)
         self.setTextVisible(False)
-        self.setMaximumHeight(10)
+        self.setObjectName('activity')
         self.hide()
 
     def start(self):

@@ -9,7 +9,7 @@ from typing import Callable
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QProgressBar, QPushButton, QRadioButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QMessageBox, QProgressBar, QPushButton, QRadioButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ...batch import BatchOptions, Journal, PlanItem, build_plan, check_free_space, run
@@ -36,6 +36,8 @@ class ConvertPage(QWidget):
     #: Vrai au lancement d'un lot, faux à sa fin, quelle qu'en soit l'issue.
     running_changed = Signal(bool)
     options_changed = Signal()
+    #: Le plan, ou la possibilité de le lancer, a changé.
+    plan_changed = Signal()
 
     def __init__(self, state: AppState, get_settings: Callable[[], EncodeSettings],
                  get_engine: Callable[[], str | None], parent: QWidget | None = None):
@@ -87,7 +89,6 @@ class ConvertPage(QWidget):
         self.plan_label = QLabel()
         self.warning_label = QLabel()
         self.warning_label.setWordWrap(True)
-        self.warning_label.setStyleSheet("color: #b45309; font-weight: 600;")
         self.plan_table = QTableWidget(0, 4)
         self.plan_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         paths_first(self.plan_table, path_columns=2)
@@ -98,6 +99,7 @@ class ConvertPage(QWidget):
         plan_layout.addWidget(self.plan_table)
 
         self.start_button = QPushButton()
+        self.start_button.setObjectName("primary")
         self.stop_button = QPushButton()
         self.stop_button.setEnabled(False)
         self.progress = QProgressBar()
@@ -233,12 +235,27 @@ class ConvertPage(QWidget):
                     self.warning_label.setText(tr("gui.convert.free_space", needed=format_size(needed)))
             except OSError:
                 pass
+        self.warning_label.setVisible(bool(self.warning_label.text()))
 
     def _update_buttons(self) -> None:
         running = self._worker is not None
         allowed = bool(self._todo()) and (self.mode() != "replace" or self.replace_confirm.isChecked())
         self.start_button.setEnabled(allowed and not running)
         self.stop_button.setEnabled(running)
+        self.plan_changed.emit()
+
+    def plan_ready(self) -> bool:
+        """Vrai s'il y a de quoi convertir, confirmation du remplacement mise à part."""
+        return self._worker is None and bool(self._todo())
+
+    def start_confirmed(self) -> None:
+        """Lance depuis le bandeau : le remplacement des originaux y demande la même confirmation qu'ici."""
+        if self.mode() == "replace" and not self.replace_confirm.isChecked():
+            answer = QMessageBox.question(self, tr("gui.convert.originals"), tr("gui.convert.replace_confirm"))
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self.replace_confirm.setChecked(True)
+        self.start()
 
     # -- exécution -----------------------------------------------------------------------------
 

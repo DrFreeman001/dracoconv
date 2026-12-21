@@ -5,17 +5,18 @@ import sys
 from pathlib import Path
 from time import monotonic
 
-from PySide6.QtCore import QEvent, QFileInfo, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QFileInfo, QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
 from PySide6.QtWidgets import (
     QLabel,
-    QApplication, QFileIconProvider, QHBoxLayout, QListWidget, QMainWindow, QMessageBox, QPushButton, QStackedWidget, QStyle,
+    QApplication, QFileIconProvider, QHBoxLayout, QListWidget, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QStyle,
     QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from ..config import load_prefs, save_prefs
 from .taskbar import ERROR, NO_PROGRESS, NORMAL, PAUSED, TaskbarProgress
-from .theme import THEMES, apply_theme
+from .summary_bar import SummaryBar
+from .theme import THEMES, apply_theme, badge, pad_spin_boxes, status_color
 from ..i18n import format_size, get_language, set_language, tr
 from .pages.convert import ConvertPage
 from .pages.journal import JournalPage
@@ -46,15 +47,19 @@ class _UpdateNotice(QObject):
 #: précédent fait partie de la même sélection et s'y ajoute, au lieu de la remplacer.
 _SAME_SELECTION_S = 3.0
 _STEPS = ("source", "settings", "projection", "convert", "journal")
+_BADGE_SIGNS = {"done": "✓", "action": "!", "running": "…", "error": "×"}  # sinon le numéro de l'étape
 _LANGUAGE_NAMES = {"fr": "Français", "en": "English"}
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self._last_batch: dict | None = None  # résumé du dernier lot de cette session
         self._batch_result_shown = False  # la barre des tâches montre un échec ou une pause
         self._last_opened: tuple[float, str] | None = None  # (instant, sens) de la dernière ouverture
         self._queued: list[tuple[list[Path], str, bool]] = []  # ouvertures demandées pendant un lot
+        # Avant de créer les étapes : elles naissent avec la bonne police et les bonnes mesures.
+        apply_theme(load_prefs().get("theme", "system"))
         self.state = AppState()
         self.settings_page = SettingsPage()
         self.source_page = SourcePage(self.state)
@@ -63,9 +68,11 @@ class MainWindow(QMainWindow):
         self.journal_page = JournalPage()
 
         self.steps = QListWidget()
-        self.steps.setFixedWidth(210)
+        self.steps.setObjectName("sidebar")
+        self.steps.setFixedWidth(220)
+        self.steps.setIconSize(QSize(22, 22))
         self.steps.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.steps.setSpacing(4)
+        self.steps.setSpacing(2)
         self.pages = QStackedWidget()
         for page in (self.source_page, self.settings_page, self.projection_page, self.convert_page,
                      self.journal_page):
@@ -73,17 +80,29 @@ class MainWindow(QMainWindow):
             self.steps.addItem("")
         self.previous_button = QPushButton()
         self.next_button = QPushButton()
+        self.summary_bar = SummaryBar(self.source_page.direction_combo, self.settings_page.profile_combo)
         navigation = QHBoxLayout()
         navigation.addStretch(1)
         navigation.addWidget(self.previous_button)
         navigation.addWidget(self.next_button)
         right = QVBoxLayout()
-        right.addWidget(self.pages, 1)
+        # Sur un petit écran, l'étape défile au lieu d'imposer sa hauteur à la fenêtre.
+        self.page_scroll = QScrollArea()
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.page_scroll.setWidget(self.pages)
+        right.addWidget(self.page_scroll, 1)
         right.addLayout(navigation)
         central = QWidget()
-        body = QHBoxLayout(central)
+        body = QHBoxLayout()
+        body.setSpacing(12)
         body.addWidget(self.steps)
         body.addLayout(right, 1)
+        whole = QVBoxLayout(central)
+        whole.setContentsMargins(12, 8, 12, 12)
+        whole.setSpacing(12)
+        whole.addWidget(self.summary_bar)
+        whole.addLayout(body, 1)
         self.setCentralWidget(central)
         self.resize(1280, 860)
 
@@ -141,9 +160,13 @@ class MainWindow(QMainWindow):
             self._update_notice.start()
 
         self.steps.currentRowChanged.connect(self._show_step)
-        self.previous_button.clicked.connect(lambda: self.steps.setCurrentRow(max(0, self.steps.currentRow() - 1)))
-        self.next_button.clicked.connect(
-            lambda: self.steps.setCurrentRow(min(len(_STEPS) - 1, self.steps.currentRow() + 1)))
+        self.previous_button.clicked.connect(lambda: self._move(-1))
+        self.next_button.clicked.connect(lambda: self._move(1))
+        self.source_page.scan_started.connect(self._refresh_overview)
+        self.settings_page.profiles_changed.connect(self.summary_bar.sync)
+        self.projection_page.sampled.connect(lambda _projection: self._refresh_overview())
+        self.convert_page.plan_changed.connect(self._refresh_overview)
+        self.summary_bar.convert_requested.connect(self._convert_now)
         self.source_page.scanned.connect(self._inventory_changed)
         self.source_page.invalidated.connect(self._inventory_dropped)
         self.source_page.direction_changed.connect(self._direction_changed)
@@ -160,6 +183,8 @@ class MainWindow(QMainWindow):
         self.journal_page.retry_requested.connect(self._retry)
 
         self.steps.setCurrentRow(0)
+        self.steps.setFocus()
+        pad_spin_boxes(self)
         self.retranslate()
         # Glisser-déposer : fichiers et dossiers lâchés n'importe où sur la fenêtre, comme le clic droit.
         self.setAcceptDrops(True)
@@ -341,6 +366,8 @@ class MainWindow(QMainWindow):
         self.convert_page.retry_failed(path)
 
     def _batch_finished(self, summary: dict) -> None:
+        self._last_batch = {"pending": 0, "failed": 0, **summary}
+        self._refresh_overview()
         self._show_batch_result(PAUSED if summary.get("paused") else ERROR if summary.get("failed") else NO_PROGRESS)
         if not self.isActiveWindow():
             self._notify(summary)
@@ -375,9 +402,12 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _show_step(self, row: int) -> None:
+        for index in range(self.pages.count()):  # seule l'étape affichée compte dans la hauteur à faire défiler
+            policy = QSizePolicy.Policy.Preferred if index == row else QSizePolicy.Policy.Ignored
+            self.pages.widget(index).setSizePolicy(policy, policy)
         self.pages.setCurrentIndex(row)
-        self.previous_button.setEnabled(row > 0)
-        self.next_button.setEnabled(row < len(_STEPS) - 1)
+        self.page_scroll.verticalScrollBar().setValue(0)
+        self._update_navigation()
         page = self.pages.widget(row)
         if page is self.projection_page:
             self.projection_page.refresh_instant()
@@ -385,6 +415,77 @@ class MainWindow(QMainWindow):
             self.convert_page.refresh_plan()
         elif page is self.journal_page:
             self.journal_page.refresh_list()
+
+    # -- navigation et vue d'ensemble ------------------------------------------------------------
+
+    def _reachable(self, row: int) -> bool:
+        """Gain et conversion n'ont de sens qu'avec des fichiers ; les autres étapes s'ouvrent toujours."""
+        return _STEPS[row] not in ("projection", "convert") or bool(self.state.roots)
+
+    def _neighbour(self, offset: int) -> int | None:
+        row = self.steps.currentRow() + offset
+        while 0 <= row < len(_STEPS):
+            if self._reachable(row):
+                return row
+            row += offset
+        return None
+
+    def _move(self, offset: int) -> None:
+        row = self._neighbour(offset)
+        if row is not None:
+            self.steps.setCurrentRow(row)
+
+    def _update_navigation(self) -> None:
+        self.previous_button.setEnabled(self._neighbour(-1) is not None)
+        self.next_button.setEnabled(self._neighbour(1) is not None)
+
+    def step_status(self, step: str) -> str:
+        """État d'une étape : done, action (à faire), running, error, idle (rien à signaler) ou locked."""
+        inventory, convert = self.state.inventory, self.convert_page
+        if not self._reachable(_STEPS.index(step)):
+            return "locked"
+        if step == "source":
+            if inventory is None:
+                return "running" if self.source_page.busy() else "action"
+            return "done" if inventory.count() else "action"
+        if step == "settings":
+            return "done"
+        if step == "projection":
+            if inventory is None or self.state.direction == "decode":
+                return "idle"
+            return "done" if self.state.projection is not None else "idle"
+        if step == "convert":
+            if convert.running():
+                return "running"
+            if convert.plan_ready():
+                return "action"
+            return "done" if self._last_batch is not None and not self._last_batch["pending"] else "idle"
+        if self._last_batch is None:
+            return "idle"
+        return "error" if self._last_batch["failed"] else "done"
+
+    def _refresh_overview(self) -> None:
+        """Bandeau, pastilles des étapes et boutons Précédent / Suivant."""
+        for row, step in enumerate(_STEPS):
+            status, item = self.step_status(step), self.steps.item(row)
+            item.setIcon(badge(status, _BADGE_SIGNS.get(status) or str(row + 1)))
+            item.setToolTip(tr("gui.status." + status))
+            item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, tr("gui.status." + status))
+            flags = item.flags()
+            enabled = flags | Qt.ItemFlag.ItemIsEnabled if status != "locked" else flags & ~Qt.ItemFlag.ItemIsEnabled
+            if enabled != flags:
+                item.setFlags(enabled)
+        self._update_navigation()
+        encoding = self.state.direction == "encode"
+        self.summary_bar.show_figures(self.state.inventory, self.state.projection if encoding else None,
+                                      self.source_page.busy())
+        self.summary_bar.profile_combo.setEnabled(encoding)
+        self.summary_bar.direction_combo.setEnabled(not self.convert_page.running())
+        self.summary_bar.convert_button.setEnabled(self.convert_page.plan_ready())
+
+    def _convert_now(self) -> None:
+        self.steps.setCurrentRow(_STEPS.index("convert"))
+        self.convert_page.start_confirmed()
 
     def _inventory_changed(self, _inventory) -> None:
         self.projection_page.settings_changed()
@@ -427,9 +528,9 @@ class MainWindow(QMainWindow):
             self._refresh_theme_details()
 
     def _refresh_theme_details(self) -> None:
-        dark = QApplication.palette().color(self.backgroundRole()).lightness() < 128
-        warning = "#efb45e" if dark else "#b45309"
+        warning = status_color("action").name()
         self.convert_page.warning_label.setStyleSheet(f"color: {warning}; font-weight: 600;")
+        self._refresh_overview()
         self.projection_page._draw_chart()
 
     def set_language(self, lang: str) -> None:
@@ -467,6 +568,9 @@ class MainWindow(QMainWindow):
         for page in (self.source_page, self.settings_page, self.projection_page, self.convert_page,
                      self.journal_page):
             page.retranslate()
+        self.summary_bar.retranslate()
+        self.summary_bar.sync()
+        self._refresh_overview()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - API Qt
         self.source_page.wait()

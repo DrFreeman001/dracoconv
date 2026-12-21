@@ -463,5 +463,19 @@
   "gui.dupes.badge.identical": "byte-for-byte identical",
   "gui.dupes.badge.identical.tip": "Exact copies: keeping only one loses nothing.",
   "gui.dupes.badge.same_model": "same geometry",
-  "gui.dupes.badge.same_model.tip": "Same model in different files: format, precision or attached data may differ."
+  "gui.dupes.badge.same_model.tip": "Same model in different files: format, precision or attached data may differ.",
+  "gui.bar.direction": "Direction",
+  "gui.bar.files": "Files",
+  "gui.bar.size": "Current → projected size",
+  "gui.bar.saved": "Estimated savings",
+  "gui.bar.saved.tip": "Estimate; step 3 can refine it on a sample of your files.",
+  "gui.bar.convert": "Convert now",
+  "gui.bar.scanning": "scanning…",
+  "gui.bar.nothing": "none",
+  "gui.status.done": "Done",
+  "gui.status.action": "Needs action",
+  "gui.status.running": "Running",
+  "gui.status.error": "Failures to review",
+  "gui.status.idle": "Nothing to report",
+  "gui.status.locked": "Add files in step 1 first"
 }

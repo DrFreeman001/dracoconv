@@ -4,11 +4,11 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCharts import QChart, QChartView, QLineSeries, QLogValueAxis, QValueAxis
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QMargins, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QApplication, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSpinBox, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ...estimate import Projection, instant, sampled
@@ -62,7 +62,7 @@ class ProjectionPage(QWidget):
         self.kind_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.kind_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.kind_table.verticalHeader().hide()
-        self.kind_table.setMaximumHeight(120)
+        self.kind_table.setMaximumHeight(170)
         self.no_gain_label = QLabel()
         self.note_label = QLabel()
         self.note_label.setWordWrap(True)
@@ -80,8 +80,11 @@ class ProjectionPage(QWidget):
             sample_row.addWidget(widget)
         sample_row.addWidget(self.progress_label, 1)
         gain_layout = QVBoxLayout(self.gain_group)
-        gain_layout.addLayout(form)
-        gain_layout.addWidget(self.kind_table)
+        figures = QHBoxLayout()  # côte à côte : la hauteur gagnée revient au graphique
+        figures.setSpacing(18)
+        figures.addLayout(form)
+        figures.addWidget(self.kind_table, 1)
+        gain_layout.addLayout(figures)
         gain_layout.addWidget(self.no_gain_label)
         gain_layout.addWidget(self.note_label)
         gain_layout.addLayout(sample_row)
@@ -97,8 +100,11 @@ class ProjectionPage(QWidget):
         quality_form.addRow(self.theoretical_title, self.theoretical_label)
         quality_form.addRow(self.measured_title, self.measured_label)
         self.chart = QChartView(QChart())
+        self.chart.setFrameShape(QChartView.Shape.NoFrame)
+        self.chart.setStyleSheet("background: transparent;")
         self.chart.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self.chart.setMinimumHeight(260)
+        self.chart.setMinimumHeight(300)
+        self.chart.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         quality_layout = QVBoxLayout(self.quality_group)
         quality_layout.addLayout(quality_form)
         quality_layout.addWidget(self.marks_label)
@@ -193,12 +199,14 @@ class ProjectionPage(QWidget):
     def _show_projection(self, projection: Projection | None) -> None:
         self.kind_table.setRowCount(0)
         self.no_gain_label.setText("")
+        self.no_gain_label.hide()
         if self.state.direction != "encode":
             self.note_label.setText(tr("gui.projection.decode_note"))
         elif self.state.inventory is None:
             self.note_label.setText(tr("gui.projection.no_inventory"))
         else:
             self.note_label.setText("")
+        self.note_label.setVisible(bool(self.note_label.text()))
         if projection is None or self.state.direction != "encode":
             for label in (self.current_label, self.projected_label, self.saved_label, self.margin_label,
                           self.method_label):
@@ -226,6 +234,7 @@ class ProjectionPage(QWidget):
                 self.kind_table.setItem(row, column, QTableWidgetItem(text))
         if projection.no_gain:
             self.no_gain_label.setText(tr("gui.projection.no_gain", n=len(projection.no_gain)))
+            self.no_gain_label.show()
 
     def _extent(self) -> float:
         if self._quality is not None and self._quality.curve_extent_mm:
@@ -265,6 +274,8 @@ class ProjectionPage(QWidget):
         if dark:
             chart.setTheme(QChart.ChartTheme.ChartThemeDark)
         chart.setTitle(tr("gui.chart.title"))
+        chart.setBackgroundVisible(False)  # le fond est celui de la carte
+        chart.setMargins(QMargins(4, 4, 4, 4))
         bits_axis = QValueAxis()
         bits_axis.setRange(8, MAX_BITS)
         bits_axis.setTickCount(12)
@@ -286,6 +297,7 @@ class ProjectionPage(QWidget):
         extent = self._extent()
         theoretical = QLineSeries()
         theoretical.setName(tr("gui.chart.theoretical"))
+        theoretical.setColor(QColor("#4a9be8" if dark else "#1f6fc4"))
         for bits in range(8, MAX_BITS + 1):
             theoretical.append(bits, theoretical_error_mm(extent, bits))
         add(theoretical, error_axis)

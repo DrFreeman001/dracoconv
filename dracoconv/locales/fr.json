@@ -463,5 +463,19 @@
   "gui.dupes.badge.identical": "identiques octet pour octet",
   "gui.dupes.badge.identical.tip": "Copies exactes : en garder une seule ne perd rien.",
   "gui.dupes.badge.same_model": "même géométrie",
-  "gui.dupes.badge.same_model.tip": "Même modèle dans des fichiers différents : format, précision ou données jointes peuvent varier."
+  "gui.dupes.badge.same_model.tip": "Même modèle dans des fichiers différents : format, précision ou données jointes peuvent varier.",
+  "gui.bar.direction": "Sens",
+  "gui.bar.files": "Fichiers",
+  "gui.bar.size": "Volume actuel → projeté",
+  "gui.bar.saved": "Gain estimé",
+  "gui.bar.saved.tip": "Estimation ; l'étape 3 peut l'affiner sur un échantillon de vos fichiers.",
+  "gui.bar.convert": "Convertir maintenant",
+  "gui.bar.scanning": "analyse…",
+  "gui.bar.nothing": "aucun",
+  "gui.status.done": "Fait",
+  "gui.status.action": "À faire",
+  "gui.status.running": "En cours",
+  "gui.status.error": "Des échecs à regarder",
+  "gui.status.idle": "Rien à signaler",
+  "gui.status.locked": "Ajoutez d'abord des fichiers à l'étape 1"
 }

@@ -44,7 +44,8 @@ def visible_texts(w) -> list[str]:
     return texts
 
 
-def test_five_steps_in_order(window):
+def test_five_steps_in_order(window, tmp_path):
+    window.source_page.add_root(tmp_path)  # sans fichiers, les étapes 3 et 4 restent fermées
     assert window.steps.count() == 5 and window.pages.count() == 5
     assert [window.pages.widget(i) for i in range(5)] == [
         window.source_page, window.settings_page, window.projection_page, window.convert_page, window.journal_page]

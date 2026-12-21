@@ -5,7 +5,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 root = Path(SPECPATH).parent
-datas = collect_data_files('dracoconv', includes=['locales/*.json', 'data/*.json'])
+datas = collect_data_files('dracoconv', includes=['locales/*.json', 'data/*.json', 'gui/assets/*.png'])
 # Outils de référence Draco, s'ils ont été compilés par tools/build_draco.ps1 (facultatifs).
 binaries = [(str(p), 'dracoconv/bin') for p in (root / 'dracoconv' / 'bin').glob('draco_*.exe')]
 binaries += collect_dynamic_libs('DracoPy')

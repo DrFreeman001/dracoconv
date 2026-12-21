@@ -46,7 +46,7 @@ dracoconv-gui = "dracoconv.gui.app:main"
 include = ["dracoconv*"]
 
 [tool.setuptools.package-data]
-dracoconv = ["locales/*.json", "data/*.json"]
+dracoconv = ["locales/*.json", "data/*.json", "gui/assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

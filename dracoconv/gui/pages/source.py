@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ...i18n import format_size, tr
@@ -27,6 +27,7 @@ class SourcePage(QWidget):
     #: L'analyse précédente ne vaut plus (dossier ou filtre changé) : rien ne doit partir de l'ancien plan.
     invalidated = Signal()
     direction_changed = Signal(str)
+    scan_started = Signal()
 
     def __init__(self, state: AppState, parent: QWidget | None = None):
         super().__init__(parent)
@@ -61,6 +62,7 @@ class SourcePage(QWidget):
 
         self.kinds_group = QGroupBox()
         kinds_layout = QHBoxLayout(self.kinds_group)
+        kinds_layout.setSpacing(18)
         self.kind_boxes: dict[FileKind, QCheckBox] = {}
         for kind in _KINDS:
             box = QCheckBox()
@@ -91,10 +93,13 @@ class SourcePage(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().hide()
+        for view, height in ((self.roots_list, 70), (self.table, 150)):  # prennent la place qui reste, sans l'exiger
+            view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+            view.setMinimumHeight(height)
         self.ignored_label = QLabel()
         self.ignored_label.setWordWrap(True)
         result_layout = QVBoxLayout(self.result_group)
-        result_layout.addWidget(self.table)
+        result_layout.addWidget(self.table, 1)
         result_layout.addWidget(self.ignored_label)
 
         self.activity = ActivityBar()
@@ -246,6 +251,7 @@ class SourcePage(QWidget):
                               progress_arg="on_progress", stop_arg="stop", parent=self)
         self._worker.progress.connect(lambda n: self._set_status("gui.source.scanning", n=n))
         self._worker.finished_ok.connect(self._scan_done)
+        self.scan_started.emit()
         self._worker.failed.connect(self._scan_failed)
         self._worker.start()
 
