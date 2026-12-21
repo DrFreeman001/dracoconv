@@ -46,6 +46,7 @@ class ConvertPage(QWidget):
         self._items: list[PlanItem] = []
         self._status: tuple[str, dict] = ("gui.convert.idle", {})
         self._done = 0
+        self.failures = 0  # échecs du lot en cours
         self.last_journal: Path | None = None
 
         self.originals_group_box = QGroupBox()
@@ -271,13 +272,13 @@ class ConvertPage(QWidget):
         self.state.journal = journal
         total = len(journal.pending())
         self.activity.start()
-        self._done = 0
+        self._done = self.failures = 0
         self.progress.setRange(0, max(1, total))
         self.progress.setValue(0)
         self.progress.setFormat("%v / %m — %p%")
         self._set_status("gui.convert.running", done=0, total=total)
         self._worker = Worker(run, journal, settings, options, progress_arg="on_progress", stop_arg="stop", parent=self)
-        self._worker.progress.connect(lambda _result, total=total: self._on_progress(total))
+        self._worker.progress.connect(lambda result, total=total: self._on_progress(result, total))
         self._worker.finished_ok.connect(self._on_finished)
         self._worker.failed.connect(self._on_failed)
         self._update_buttons()
@@ -292,8 +293,9 @@ class ConvertPage(QWidget):
         if self._worker is not None:
             self._worker.request_stop()
 
-    def _on_progress(self, total: int) -> None:
+    def _on_progress(self, result, total: int) -> None:
         self._done += 1
+        self.failures += result.state == "failed"
         self.progress.setValue(self._done)
         self._set_status("gui.convert.running", done=self._done, total=total)
         self.progressed.emit(self._done, total)

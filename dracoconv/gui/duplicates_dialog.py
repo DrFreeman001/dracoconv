@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -13,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from ..i18n import format_size, tr
 from ..io.paths import long_path
+from .explorer import reveal
 from .workers import Worker
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole
@@ -195,8 +195,8 @@ class DuplicatesDialog(QDialog):
         path = item.data(0, _PATH_ROLE) if item is not None else None
         if path is None and item is not None and item.childCount():
             path = item.child(0).data(0, _PATH_ROLE)
-        if path and os.name == "nt":
-            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+        if path:
+            reveal(path)
 
     def checked(self) -> list[tuple[QTreeWidgetItem, Path]]:
         found = []

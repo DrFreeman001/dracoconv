@@ -443,5 +443,8 @@
   "gui.settings.command_folder": "folder",
   "cli.cmd.profiles": "Lists the settings profiles; renames or deletes the ones you saved.",
   "cli.opt.profile_rename": "Renames a saved profile.",
-  "cli.opt.profile_delete": "Deletes a saved profile."
+  "cli.opt.profile_delete": "Deletes a saved profile.",
+  "gui.journal.batch": "Batch",
+  "gui.journal.unreadable": "This log cannot be read: damaged file, or written by another version.",
+  "gui.journal.reveal_hint": "Double-click to show the file in Explorer."
 }

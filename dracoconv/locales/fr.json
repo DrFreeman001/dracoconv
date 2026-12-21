@@ -443,5 +443,8 @@
   "gui.settings.command_folder": "dossier",
   "cli.cmd.profiles": "Liste les profils de réglages ; renomme ou supprime ceux que vous avez enregistrés.",
   "cli.opt.profile_rename": "Renomme un profil enregistré.",
-  "cli.opt.profile_delete": "Supprime un profil enregistré."
+  "cli.opt.profile_delete": "Supprime un profil enregistré.",
+  "gui.journal.batch": "Lot",
+  "gui.journal.unreadable": "Ce journal est illisible : fichier abîmé ou écrit par une autre version.",
+  "gui.journal.reveal_hint": "Double-cliquez pour montrer le fichier dans l'Explorateur."
 }

@@ -58,8 +58,8 @@ class TaskbarProgress:
             self._pointer = None
             self._failed = True
 
-    def set_value(self, hwnd: int, done: int, total: int) -> None:
-        self._call(_SET_PROGRESS_STATE, (ctypes.c_void_p, ctypes.c_int), hwnd, NORMAL)
+    def set_value(self, hwnd: int, done: int, total: int, state: int = NORMAL) -> None:
+        self._call(_SET_PROGRESS_STATE, (ctypes.c_void_p, ctypes.c_int), hwnd, state)
         self._call(_SET_PROGRESS_VALUE, (ctypes.c_void_p, ctypes.c_ulonglong, ctypes.c_ulonglong),
                    hwnd, max(0, done), max(1, total))
 

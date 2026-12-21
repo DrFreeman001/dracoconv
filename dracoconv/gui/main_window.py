@@ -5,16 +5,16 @@ import sys
 from pathlib import Path
 from time import monotonic
 
-from PySide6.QtCore import QFileInfo, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QFileInfo, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
 from PySide6.QtWidgets import (
     QLabel,
-    QApplication, QFileIconProvider, QHBoxLayout, QListWidget, QMainWindow, QPushButton, QStackedWidget, QStyle,
+    QApplication, QFileIconProvider, QHBoxLayout, QListWidget, QMainWindow, QMessageBox, QPushButton, QStackedWidget, QStyle,
     QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from ..config import load_prefs, save_prefs
-from .taskbar import TaskbarProgress
+from .taskbar import ERROR, NO_PROGRESS, NORMAL, PAUSED, TaskbarProgress
 from .theme import THEMES, apply_theme
 from ..i18n import format_size, get_language, set_language, tr
 from .pages.convert import ConvertPage
@@ -52,6 +52,7 @@ _LANGUAGE_NAMES = {"fr": "Français", "en": "English"}
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self._batch_result_shown = False  # la barre des tâches montre un échec ou une pause
         self._last_opened: tuple[float, str] | None = None  # (instant, sens) de la dernière ouverture
         self._queued: list[tuple[list[Path], str, bool]] = []  # ouvertures demandées pendant un lot
         self.state = AppState()
@@ -156,7 +157,7 @@ class MainWindow(QMainWindow):
         self.convert_page.running_changed.connect(self._batch_running)
         self.convert_page.progressed.connect(self._batch_progress)
         self.convert_page.finished.connect(self._batch_finished)
-        self.journal_page.retry_requested.connect(self.convert_page.retry_failed)
+        self.journal_page.retry_requested.connect(self._retry)
 
         self.steps.setCurrentRow(0)
         self.retranslate()
@@ -285,6 +286,7 @@ class MainWindow(QMainWindow):
 
     def _batch_running(self, running: bool) -> None:
         self.source_page.setEnabled(not running)
+        self.journal_page.set_running(running)
         if not running and self._queued:
             QTimer.singleShot(0, self._open_queued)
 
@@ -302,12 +304,44 @@ class MainWindow(QMainWindow):
     def _batch_progress(self, done: int, total: int) -> None:
         hwnd = int(self.winId())
         if done < 0:
-            self._taskbar.clear(hwnd)
+            self._show_batch_result(ERROR)
         else:
-            self._taskbar.set_value(hwnd, done, total)
+            self._taskbar.set_value(hwnd, done, total, ERROR if self.convert_page.failures else NORMAL)
+
+    def _clear_taskbar(self) -> None:
+        self._taskbar.set_state(int(self.winId()), NO_PROGRESS)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - API Qt
+        # Rouge ou jaune reste affiché jusqu'à ce que l'utilisateur revienne voir la fenêtre.
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and self._batch_result_shown:
+            self._batch_result_shown = False
+            self._clear_taskbar()
+        super().changeEvent(event)
+
+    def _show_batch_result(self, state: int) -> None:
+        self._taskbar.set_state(int(self.winId()), state)
+        self._batch_result_shown = state != NO_PROGRESS
+        if self._batch_result_shown and self.isActiveWindow():
+            QTimer.singleShot(8_000, self, self._forget_batch_result)
+
+    def _forget_batch_result(self) -> None:
+        if self._batch_result_shown and not self.convert_page.running():
+            self._batch_result_shown = False
+            self._clear_taskbar()
+
+    def _retry(self, path: Path) -> None:
+        """Relance les échecs du journal affiché, dans le mode de ce lot."""
+        if self.convert_page.running():
+            return
+        if path != self.convert_page.last_journal:  # lot d'une autre session : sa confirmation est loin
+            options = self.journal_page.batch_options()
+            if options is not None and options.originals == "replace" and QMessageBox.question(
+                    self, tr("gui.journal.retry"), tr("gui.convert.replace_confirm")) != QMessageBox.StandardButton.Yes:
+                return
+        self.convert_page.retry_failed(path)
 
     def _batch_finished(self, summary: dict) -> None:
-        self._taskbar.clear(int(self.winId()))
+        self._show_batch_result(PAUSED if summary.get("paused") else ERROR if summary.get("failed") else NO_PROGRESS)
         if not self.isActiveWindow():
             self._notify(summary)
 
@@ -349,6 +383,8 @@ class MainWindow(QMainWindow):
             self.projection_page.refresh_instant()
         elif page is self.convert_page:
             self.convert_page.refresh_plan()
+        elif page is self.journal_page:
+            self.journal_page.refresh_list()
 
     def _inventory_changed(self, _inventory) -> None:
         self.projection_page.settings_changed()
