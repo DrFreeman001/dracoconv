@@ -16,7 +16,7 @@ Built to archive a collection of 3D-printing models: the `.drc` files open in Or
 ## What to know before using it
 
 - **Without quantization (the default), geometry is kept bit for bit.** Every produced file is read back and compared with its source before being reported as good. Only the order of triangles changes and, for an STL, the header and the stored normals.
-- **An original is never touched by default.** "Replace" mode must be confirmed and sends the original to the recycle bin only after verification and a read-back of the written file. It never applies to 3MF or ZIP files, nor to a file whose conversion leaves data out (textures, colours, normals or materials of an OBJ, for example). On a volume without a recycle bin (network, USB stick), the original is kept.
+- **An original is never touched by default.** "Replace" mode must be confirmed and sends the original to the recycle bin only after verification and a read-back of the written file. It never applies to 3MF or ZIP files, nor to a file whose conversion leaves data out (textures, colours, normals or materials of an OBJ, for example). On a volume without a recycle bin (network, USB stick), or when its path is longer than 260 characters, the original is kept.
 - **The recycle bin has a size limit.** When it overflows, Windows purges its oldest items without warning. Before replacing tens of gigabytes, check its maximum size in its properties, or prefer mirror mode.
 - **3MF: conversion loses data** (plates, print settings, colours, object separation) and rarely saves space, since a 3MF is already compressed. Bambu Studio and OrcaSlicer project files are not read and are left as they are. `.gcode.3mf` files are ignored.
 - **Non-watertight models and OrcaSlicer.** On a surface that is not watertight, Draco's most compact encoding duplicates some vertices. The triangles stay identical, but OrcaSlicer then counts many more open edges than in the original STL. The **"Keep topology"** setting, on by default, detects those models and encodes them differently: this greatly reduces connectivity differences in OrcaSlicer, at the cost of larger files. Reading Draco directly may still differ slightly from reading STL; converting back to STL restored the original statistics exactly on the two models checked. On a collection of figurines, where almost nothing is watertight, this changes the savings a lot: 30% of the original size instead of 12% on the test folder. Turn it off (`--no-keep-topology`) for the most compact archive, to be converted back to STL before use. Details and figures in [docs/mesures.md](docs/mesures.md) (in French).
@@ -27,9 +27,9 @@ Built to archive a collection of 3D-printing models: the `.drc` files open in Or
 | | |
 |---|---|
 | ![Source files: scanning a folder, by file kind](docs/images/en/source.png) | ![Settings: every Draco setting explained](docs/images/en/settings.png) |
-| **1. Source files**: read-only scan. | **2. Settings**: every setting explained, with the equivalent command. |
+| **1. Source files**: automatic, read-only scan. | **2. Settings**: every setting explained, with the equivalent command. |
 | ![Convert: the conversion plan before starting](docs/images/en/convert.png) | ![Log: result of each file, before and after](docs/images/en/journal.png) |
-| **4. Convert**: the plan, file by file, before starting. | **5. Log**: size before and after for each file. |
+| **4. Convert**: the plan, file by file, before starting. | **5. Log**: size before and after, including previous batches. |
 
 ![Duplicates: identical files and the same model in another form](docs/images/en/duplicates.png)
 
@@ -95,23 +95,25 @@ pwsh tools/build_draco.ps1
 .venv\Scripts\dracoconv-gui
 ```
 
+The bar at the top is always visible: direction, profile, number of files, current and projected size, estimated savings, and **Convert now** as soon as a plan is ready. On the left, every step opens with one click and carries a badge: done, needs action, running or failed. Steps 3 and 4 open once there are files.
+
 Five steps:
 
-1. **Source files** — pick files, folders or drives, and the direction. The scan only reads.
-2. **Settings** — each setting shows a sentence of explanation, a tooltip, its concrete effect on your models, and detailed help in the right-hand panel.
+1. **Source files** — pick files, folders or drives, and the direction. The scan starts by itself after every change and only reads.
+2. **Settings** — each setting shows a sentence of explanation, a tooltip, its concrete effect on your models, and detailed help in the right-hand panel. Your settings can be saved as profiles, then renamed or deleted. The equivalent command includes the direction, filters and conversion options.
 3. **Savings and quality** — instant projection, then refined on a sample that is actually encoded, with a margin of error; theoretical and measured deviation; size / deviation curve by number of bits.
 4. **Convert** — what happens to originals (keep, mirror, replace), detailed plan, start, stop.
-5. **Log** — result file by file, CSV export, retry of failed files.
+5. **Log** — result file by file, for the last batch or an earlier one; CSV export, retry of failed files, double-click to show a file in Explorer.
 
 **Right-click in Explorer** (with the installer, option checked by default): "Convert to .drc with dracoconv" on STL, OBJ, PLY and 3MF files, "Convert from .drc" on `.drc` files, "Convert with dracoconv" on a folder. On Windows 11 these are under "Show more options". Selecting several files opens a single window, already scanned; nothing is converted until you confirm. From the command line: `dracoconv-gui [--encode|--decode] paths...`.
 
 **Open a .drc in your slicer**: Bambu Studio, OrcaSlicer and PrusaSlicer cannot read Draco. Right-click one or more `.drc` files, "Open in slicer": dracoconv decodes them to temporary STL files (checked, deleted after two days) and opens the whole selection in a single slicer window. Pick the slicer in dracoconv's "Slicer" menu; by default, the first one found. Command line: `dracoconv-gui --slicer files.drc...`.
 
-**Duplicates**: "Tools" menu, "Find duplicates…" (or `dracoconv duplicates folders... [--csv file.csv]`). Finds identical files, and the same model in another form: an STL and its `.drc`, or `.drc` files made with other settings or an older dracoconv. The comparison uses the geometry (triangles, size, area, volume, spread of the surface), with a tolerance that covers Draco's rounding; a model that was only moved is still a duplicate, a variant with a moved detail is not. Nothing is deleted without confirmation: checked files go to the Recycle Bin, and at least one file per group stays. Measurements are cached, so a second search is almost instant. ZIP files are not opened.
+**Duplicates**: "Tools" menu, "Find duplicates…" (or `dracoconv duplicates folders... [--csv file.csv]`). Finds identical files, and the same model in another form: an STL and its `.drc`, or `.drc` files made with other settings or an older dracoconv. The comparison uses the geometry (triangles, size, area, volume, spread of the surface), with a tolerance that covers Draco's rounding; a model that was only moved is still a duplicate, a variant with a moved detail is not. Nothing is deleted without confirmation: checked files go to the Recycle Bin, and at least one file per group stays. The window takes several folders and tells byte-for-byte copies apart from models with the same geometry. Buttons select for you the originals that already have their `.drc`, or everything but the smallest file, the newest one or the one with the shortest path; a 3MF project is only selected this way if it has an exact copy. Measurements are cached, so a second search is almost instant. ZIP files are not opened.
 
 **Watched folders**: "Tools" menu, "Watched folders…". dracoconv converts new models in these folders on its own (for example "Downloads"), with no program running all the time: a Windows Task Scheduler task starts it at sign-in and then every 15 minutes, hours or days; it converts what is new and exits. A single process at low priority, no run on battery; a file changed less than five minutes ago waits for the next run. Originals are kept, or sent to the Recycle Bin after checking if you confirm it. A Windows notification sums up each run that converted something.
 
-**Drag and drop**: files or folders dropped on the window are added as with "Add". During a batch, the taskbar icon shows the progress, and a Windows notification reports the end when the window is not in front.
+**Drag and drop**: files or folders dropped on the window replace the selection; hold Ctrl to add them instead. Anything that arrives during a batch waits for it to end. During a batch, the taskbar icon shows the progress (red after a failure, yellow if the disk is full), and a Windows notification reports the end when the window is not in front.
 
 The **Help** menu links to the project page and controls the new-version notice: at most one check a day on GitHub, sending nothing but the request; uncheck it to stop.
 
@@ -165,6 +167,20 @@ Convert back to STL:
 
 ```bash
 dracoconv --lang en decode "D:\Models" --format stl
+```
+
+List, rename or delete your profiles:
+
+```bash
+dracoconv --lang en profiles
+```
+
+```bash
+dracoconv --lang en profiles --rename figurines statues
+```
+
+```bash
+dracoconv --lang en profiles --delete statues
 ```
 
 Show the detailed help of a setting:

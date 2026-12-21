@@ -16,7 +16,7 @@ Pensé pour archiver une collection de modèles d'impression 3D : les `.drc` s'o
 ## Ce qu'il faut savoir avant de s'en servir
 
 - **Sans quantification (réglage par défaut), la géométrie est conservée au bit près.** Chaque fichier produit est relu et comparé à sa source avant d'être déclaré bon. Seuls changent l'ordre des triangles et, pour un STL, l'en-tête et les normales stockées.
-- **Un original n'est jamais touché par défaut.** Le mode « remplacer » doit être confirmé et envoie l'original à la corbeille seulement après vérification et relecture du fichier écrit. Il ne s'applique jamais aux 3MF, aux ZIP, ni à un fichier dont la conversion écarte des données (textures, couleurs, normales ou matériaux d'un OBJ, par exemple). Sur un volume sans corbeille (réseau, clé USB), l'original est conservé.
+- **Un original n'est jamais touché par défaut.** Le mode « remplacer » doit être confirmé et envoie l'original à la corbeille seulement après vérification et relecture du fichier écrit. Il ne s'applique jamais aux 3MF, aux ZIP, ni à un fichier dont la conversion écarte des données (textures, couleurs, normales ou matériaux d'un OBJ, par exemple). Sur un volume sans corbeille (réseau, clé USB), ou si son chemin dépasse 260 caractères, l'original est conservé.
 - **La corbeille a une taille limite.** Quand elle déborde, Windows en purge les éléments les plus anciens sans prévenir. Avant de remplacer des dizaines de gigaoctets, vérifiez sa taille maximale dans ses propriétés, ou préférez le mode miroir.
 - **3MF : la conversion perd des données** (plateaux, réglages d'impression, couleurs, séparation des objets) et fait rarement gagner de la place, un 3MF étant déjà compressé. Les projets Bambu Studio et OrcaSlicer ne sont pas lus et sont laissés tels quels. Les fichiers `.gcode.3mf` sont ignorés.
 - **Modèles non étanches et OrcaSlicer.** Sur une surface qui n'est pas étanche, l'encodage le plus compact de Draco dédouble certains sommets. Les triangles restent identiques, mais OrcaSlicer y compte alors bien plus d'arêtes ouvertes que dans le STL d'origine. Le réglage **« Préserver la topologie »**, coché par défaut, détecte ces modèles et les encode autrement : cela réduit fortement les écarts de connectivité dans OrcaSlicer, au prix de fichiers plus gros. La lecture directe du Draco peut encore différer légèrement de celle du STL ; le retour en STL a retrouvé exactement les statistiques originales sur les deux modèles vérifiés. Sur une collection de figurines, où presque rien n'est étanche, cela change beaucoup le gain : 30 % de la taille d'origine au lieu de 12 % sur le dossier d'essai. Décochez-le (`--no-keep-topology`) pour une archive la plus compacte possible, à reconvertir en STL avant usage. Détails et chiffres dans [docs/mesures.md](docs/mesures.md).
@@ -27,9 +27,9 @@ Pensé pour archiver une collection de modèles d'impression 3D : les `.drc` s'o
 | | |
 |---|---|
 | ![Fichiers source : analyse d'un dossier, par type de fichier](docs/images/fr/source.png) | ![Réglages : chaque paramètre de Draco expliqué](docs/images/fr/settings.png) |
-| **1. Fichiers source** : analyse en lecture seule. | **2. Réglages** : chaque paramètre expliqué, commande équivalente. |
+| **1. Fichiers source** : analyse automatique, en lecture seule. | **2. Réglages** : chaque paramètre expliqué, commande équivalente. |
 | ![Conversion : plan de conversion avant de lancer](docs/images/fr/convert.png) | ![Journal : résultat de chaque fichier, avant et après](docs/images/fr/journal.png) |
-| **4. Conversion** : le plan, fichier par fichier, avant de lancer. | **5. Journal** : taille avant et après pour chaque fichier. |
+| **4. Conversion** : le plan, fichier par fichier, avant de lancer. | **5. Journal** : taille avant et après, lots précédents compris. |
 
 ![Doublons : fichiers identiques et même modèle sous une autre forme](docs/images/fr/duplicates.png)
 
@@ -95,23 +95,25 @@ pwsh tools/build_draco.ps1
 .venv\Scripts\dracoconv-gui
 ```
 
+Le bandeau du haut reste visible partout : sens, profil, nombre de fichiers, volume actuel et projeté, gain estimé, et **Convertir maintenant** dès qu'un plan est prêt. À gauche, chaque étape s'ouvre d'un clic et porte une pastille : faite, à faire, en cours ou en échec. Les étapes 3 et 4 s'ouvrent dès qu'il y a des fichiers.
+
 Cinq étapes :
 
-1. **Fichiers source** — choisir fichiers, dossiers ou disques, et le sens de conversion. L'analyse ne fait que lire.
-2. **Réglages** — chaque paramètre affiche une phrase d'explication, une infobulle, son effet concret sur vos modèles, et une aide détaillée dans le panneau de droite.
+1. **Fichiers source** — choisir fichiers, dossiers ou disques, et le sens de conversion. L'analyse démarre toute seule à chaque changement et ne fait que lire.
+2. **Réglages** — chaque paramètre affiche une phrase d'explication, une infobulle, son effet concret sur vos modèles, et une aide détaillée dans le panneau de droite. Vos réglages s'enregistrent comme profils, à renommer ou supprimer. La commande équivalente reprend le sens, les filtres et les options de conversion.
 3. **Gain et qualité** — projection instantanée, puis affinée sur un échantillon réellement encodé, avec marge d'erreur ; écart théorique et mesuré ; courbe taille / écart selon le nombre de bits.
 4. **Conversion** — sort des originaux (garder, miroir, remplacer), plan détaillé, lancement, arrêt.
-5. **Journal** — résultat fichier par fichier, export CSV, relance des échecs.
+5. **Journal** — résultat fichier par fichier, pour le dernier lot ou un lot précédent ; export CSV, relance des échecs, double-clic pour montrer un fichier dans l'Explorateur.
 
 **Clic droit dans l'Explorateur** (avec l'installateur, option cochée par défaut) : « Convertir en .drc avec dracoconv » sur les STL, OBJ, PLY et 3MF, « Convertir depuis .drc » sur les `.drc`, « Convertir avec dracoconv » sur un dossier. Sous Windows 11, ces entrées sont dans « Afficher plus d'options ». Une sélection de plusieurs fichiers ouvre une seule fenêtre, déjà analysée ; rien n'est converti avant votre confirmation. En ligne de commande : `dracoconv-gui [--encode|--decode] chemins...`.
 
 **Ouvrir un .drc dans le trancheur** : Bambu Studio, OrcaSlicer et PrusaSlicer ne lisent pas le Draco. Clic droit sur un ou plusieurs `.drc`, « Ouvrir dans le trancheur » : dracoconv les décode en STL temporaires (vérifiés, effacés après deux jours) et ouvre toute la sélection dans une seule fenêtre du trancheur. Le trancheur se choisit dans le menu « Trancheur » de dracoconv ; par défaut, le premier trouvé. Ligne de commande : `dracoconv-gui --slicer fichiers.drc...`.
 
-**Doublons** : menu « Outils », « Chercher les doublons… » (ou `dracoconv duplicates dossiers... [--csv fichier.csv]`). Trouve les fichiers identiques, et le même modèle sous une autre forme : un STL et son `.drc`, ou des `.drc` faits avec d'autres réglages ou une ancienne version de dracoconv. La comparaison porte sur la géométrie (triangles, dimensions, surface, volume, répartition de la matière), avec une tolérance qui couvre l'arrondi de Draco ; un modèle seulement déplacé reste un doublon, une variante avec un détail déplacé n'en est pas un. Rien n'est supprimé sans confirmation : les fichiers cochés partent à la corbeille, au moins un fichier par groupe reste en place. Les mesures sont gardées en cache, une seconde recherche est presque immédiate. Les ZIP ne sont pas ouverts.
+**Doublons** : menu « Outils », « Chercher les doublons… » (ou `dracoconv duplicates dossiers... [--csv fichier.csv]`). Trouve les fichiers identiques, et le même modèle sous une autre forme : un STL et son `.drc`, ou des `.drc` faits avec d'autres réglages ou une ancienne version de dracoconv. La comparaison porte sur la géométrie (triangles, dimensions, surface, volume, répartition de la matière), avec une tolérance qui couvre l'arrondi de Draco ; un modèle seulement déplacé reste un doublon, une variante avec un détail déplacé n'en est pas un. Rien n'est supprimé sans confirmation : les fichiers cochés partent à la corbeille, au moins un fichier par groupe reste en place. La fenêtre accepte plusieurs dossiers et distingue les copies identiques octet pour octet des modèles de même géométrie. Des boutons cochent pour vous les originaux qui ont déjà leur `.drc`, ou tout sauf le fichier le plus petit, le plus récent ou au chemin le plus court ; un projet 3MF n'est coché ainsi que s'il a une copie exacte. Les mesures sont gardées en cache, une seconde recherche est presque immédiate. Les ZIP ne sont pas ouverts.
 
 **Dossiers surveillés** : menu « Outils », « Dossiers surveillés… ». dracoconv convertit tout seul les nouveaux modèles de ces dossiers (par exemple « Téléchargements »), sans programme qui tourne en permanence : une tâche du Planificateur de tâches de Windows le lance à l'ouverture de session puis toutes les 15 minutes, heures ou jours, il convertit ce qui est nouveau et s'arrête. Un seul processus, en priorité basse, pas de passage sur batterie ; un fichier modifié depuis moins de cinq minutes attend le passage suivant. Les originaux sont gardés, ou envoyés à la corbeille après vérification si vous le confirmez. Une notification Windows résume chaque passage qui a converti quelque chose.
 
-**Glisser-déposer** : des fichiers ou dossiers lâchés sur la fenêtre sont ajoutés comme avec « Ajouter ». Pendant un lot, l'icône de la barre des tâches montre l'avancement, et une notification Windows signale la fin si la fenêtre n'est pas au premier plan.
+**Glisser-déposer** : des fichiers ou dossiers lâchés sur la fenêtre remplacent la sélection ; gardez Ctrl enfoncé pour les ajouter. Ce qui arrive pendant un lot attend sa fin. Pendant un lot, l'icône de la barre des tâches montre l'avancement (rouge en cas d'échec, jaune si le disque est plein), et une notification Windows signale la fin si la fenêtre n'est pas au premier plan.
 
 Le menu **Aide** mène à la page du projet et règle l'avis de nouvelle version : au plus une vérification par jour sur GitHub, sans rien envoyer d'autre que la requête ; décochez-le pour ne plus rien demander.
 
@@ -165,6 +167,20 @@ Reconvertir en STL :
 
 ```bash
 dracoconv decode "D:\Modeles" --format stl
+```
+
+Lister, renommer ou supprimer vos profils :
+
+```bash
+dracoconv profiles
+```
+
+```bash
+dracoconv profiles --rename figurines statues
+```
+
+```bash
+dracoconv profiles --delete statues
 ```
 
 Afficher l'aide détaillée d'un paramètre :
