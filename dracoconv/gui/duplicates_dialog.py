@@ -2,20 +2,32 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTreeWidget,
+    QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget, QMessageBox, QPushButton, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout,
 )
 
-from ..i18n import format_size, tr
+from ..duplicates import RULES, DuplicateGroup, to_discard
+from ..i18n import format_size, get_language, tr
 from ..io.paths import long_path
 from .explorer import reveal
+from .theme import badge, status_color
 from .workers import Worker
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole
+_ENTRY_ROLE = Qt.ItemDataRole.UserRole + 1  # [rang du groupe, rang du fichier] dans le rapport
+
+
+def _date_text(mtime: float) -> str:
+    try:
+        when = datetime.fromtimestamp(mtime)
+    except (OSError, OverflowError, ValueError):  # date absurde inscrite dans le système de fichiers
+        return ""
+    return when.strftime("%d/%m/%Y %H:%M" if get_language() == "fr" else "%Y-%m-%d %H:%M")
 
 
 def _size_on_disk(path: Path) -> int:
@@ -51,24 +63,49 @@ class DuplicatesDialog(QDialog):
         intro = QLabel(tr("gui.dupes.intro"))
         intro.setWordWrap(True)
         self.folders_label = QLabel()
-        self.folders_label.setWordWrap(True)
-        self.choose_button = QPushButton(tr("gui.dupes.choose"))
+        self.folders = QListWidget()
+        self.folders.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self.folders.setMaximumHeight(84)
+        self.add_button = QPushButton(tr("gui.dupes.add"))
+        self.remove_button = QPushButton(tr("gui.dupes.remove"))
         self.start_button = QPushButton(tr("gui.dupes.start"))
         self.stop_button = QPushButton(tr("gui.dupes.stop"))
+        folder_buttons, run_buttons = QVBoxLayout(), QVBoxLayout()
+        for column, buttons in ((folder_buttons, (self.add_button, self.remove_button)),
+                                (run_buttons, (self.start_button, self.stop_button))):
+            for button in buttons:
+                column.addWidget(button)
+            column.addStretch(1)
         top = QHBoxLayout()
-        top.addWidget(self.folders_label, 1)
-        top.addWidget(self.choose_button)
-        top.addWidget(self.start_button)
-        top.addWidget(self.stop_button)
+        top.addWidget(self.folders, 1)
+        top.addLayout(folder_buttons)
+        top.addLayout(run_buttons)
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
 
         self.tree = QTreeWidget()
-        self.tree.setColumnCount(3)
-        self.tree.setHeaderLabels([tr("gui.dupes.col.file"), tr("gui.dupes.col.size"), tr("gui.dupes.col.folder")])
+        self.tree.setColumnCount(4)
+        self.tree.setHeaderLabels([tr("gui.dupes.col.file"), tr("gui.dupes.col.size"), tr("gui.dupes.col.folder"),
+                                   tr("gui.dupes.col.date")])
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.tree.header().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.tree.itemDoubleClicked.connect(lambda item, _col: self._show(item))
+
+        # Sélections toutes faites : elles remplacent les coches, et laissent toujours un fichier par groupe.
+        self.rule_buttons = {rule: QPushButton(tr("gui.dupes.rule." + rule)) for rule in RULES}
+        self.uncheck_button = QPushButton(tr("gui.dupes.uncheck"))
+        self.selection_label = QLabel()
+        rules = QHBoxLayout()
+        rules.addWidget(QLabel(tr("gui.dupes.rules")))
+        for rule, button in self.rule_buttons.items():
+            button.setToolTip(tr("gui.dupes.rule." + rule + ".tip"))
+            button.clicked.connect(lambda _checked=False, rule=rule: self.select(rule))
+            rules.addWidget(button)
+        rules.addWidget(self.uncheck_button)
+        rules.addStretch(1)
 
         self.open_button = QPushButton(tr("gui.dupes.open"))
         self.trash_button = QPushButton(tr("gui.dupes.trash"))
@@ -78,51 +115,74 @@ class DuplicatesDialog(QDialog):
         for button in (self.open_button, self.export_button):
             bottom.addWidget(button)
         bottom.addStretch(1)
+        bottom.addWidget(self.selection_label)
         bottom.addWidget(self.trash_button)
         bottom.addWidget(close)
 
         layout = QVBoxLayout(self)
         layout.addWidget(intro)
+        layout.addWidget(self.folders_label)
         layout.addLayout(top)
         layout.addWidget(self.status_label)
+        layout.addLayout(rules)
         layout.addWidget(self.tree, 1)
         layout.addLayout(bottom)
 
-        self.choose_button.clicked.connect(self._choose)
+        self.add_button.clicked.connect(self._choose)
+        self.remove_button.clicked.connect(self._remove_folders)
+        self.folders.itemSelectionChanged.connect(self._refresh)
+        self.uncheck_button.clicked.connect(lambda: self.select(None))
+        self.tree.itemChanged.connect(lambda *_: self._show_selection())
         self.start_button.clicked.connect(self.start)
         self.stop_button.clicked.connect(self._stop)
         self.open_button.clicked.connect(lambda: self._show(self.tree.currentItem()))
         self.trash_button.clicked.connect(self.trash_checked)
         self.export_button.clicked.connect(self._export)
         close.clicked.connect(self.close)
+        self.folders.addItems([str(path) for path in self.roots])
         self._refresh()
 
     # -- recherche -------------------------------------------------------------------------------
 
     def _refresh(self) -> None:
         running = self._worker is not None
-        self.folders_label.setText(tr("gui.dupes.folders", paths=", ".join(str(p) for p in self.roots))
-                                   if self.roots else tr("gui.dupes.no_folder"))
+        self.folders_label.setText(tr("gui.dupes.folders") if self.roots else tr("gui.dupes.no_folder"))
         self.start_button.setEnabled(bool(self.roots) and not running)
-        self.choose_button.setEnabled(not running)
+        self.add_button.setEnabled(not running)
+        self.remove_button.setEnabled(not running and bool(self.folders.selectedItems()))
         self.stop_button.setEnabled(running)
         has_groups = bool(self.report and self.report.groups)
         self.trash_button.setEnabled(has_groups and not running)
         self.export_button.setEnabled(has_groups and not running)
         self.open_button.setEnabled(has_groups)
+        for button in (*self.rule_buttons.values(), self.uncheck_button):
+            button.setEnabled(has_groups and not running)
+        self._show_selection()
 
     def _choose(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, tr("gui.dupes.choose"))
+        folder = QFileDialog.getExistingDirectory(self, tr("gui.dupes.add"))
         if folder:
-            self.roots = [Path(folder)]
-            self._refresh()
+            self.add_folder(Path(folder))
+
+    def add_folder(self, path: Path) -> None:
+        if path not in self.roots:
+            self.roots.append(path)
+            self.folders.addItem(str(path))
+        self._refresh()
+
+    def _remove_folders(self) -> None:
+        for item in self.folders.selectedItems():
+            row = self.folders.row(item)
+            del self.roots[row]
+            self.folders.takeItem(row)
+        self._refresh()
 
     def start(self) -> None:
         if self._worker is not None or not self.roots:
             return
         self.tree.clear()
         self.report = None
-        self._worker = Worker(search, self.roots, self.workers, progress_arg="on_progress", stop_arg="stop",
+        self._worker = Worker(search, list(self.roots), self.workers, progress_arg="on_progress", stop_arg="stop",
                               parent=self)
         self._worker.progress.connect(self._on_progress)
         self._worker.finished_ok.connect(self._on_finished)
@@ -152,6 +212,7 @@ class DuplicatesDialog(QDialog):
 
     def _fill(self) -> None:
         report = self.report
+        self.tree.blockSignals(True)
         self.tree.clear()
         lines = [tr("gui.dupes.summary", files=report.examined, groups=len(report.groups),
                     size=format_size(report.recoverable)) if report.groups
@@ -162,12 +223,19 @@ class DuplicatesDialog(QDialog):
             lines.append(tr("gui.dupes.zips", n=report.skipped_zips))
         self.status_label.setText(" ".join(lines))
         for number, group in enumerate(report.groups, 1):
-            kind = tr("cli.duplicates.identical" if group.identical else "cli.duplicates.same_model")
+            kind = tr("gui.dupes.badge.identical" if group.identical else "gui.dupes.badge.same_model")
+            status = "done" if group.identical else "action"
             head = QTreeWidgetItem([tr("gui.dupes.group", n=number, kind=kind, count=len(group.files),
-                                       size=format_size(group.recoverable)), "", ""])
+                                       size=format_size(group.recoverable)), "", "", ""])
+            head.setIcon(0, badge(status, "=" if group.identical else "≈", 18))
+            head.setForeground(0, status_color(status))
+            head.setToolTip(0, tr("gui.dupes.badge.identical.tip" if group.identical
+                                  else "gui.dupes.badge.same_model.tip"))
             head.setFirstColumnSpanned(True)
-            for entry in group.files:
-                child = QTreeWidgetItem([entry.path.name, format_size(entry.size), self._folder_text(entry.path)])
+            for index, entry in enumerate(group.files):
+                child = QTreeWidgetItem([entry.path.name, format_size(entry.size), self._folder_text(entry.path),
+                                         _date_text(entry.mtime)])
+                child.setData(0, _ENTRY_ROLE, [number - 1, index])
                 child.setToolTip(2, str(entry.path.parent))
                 child.setData(0, _PATH_ROLE, str(entry.path))
                 child.setCheckState(0, Qt.CheckState.Unchecked)
@@ -176,6 +244,7 @@ class DuplicatesDialog(QDialog):
             self.tree.addTopLevelItem(head)
             head.setExpanded(True)
             head.setFirstColumnSpanned(True)
+        self.tree.blockSignals(False)
 
     def _folder_text(self, path: Path) -> str:
         """Dossier du fichier vu depuis le dossier examiné (« Modèles 3D\\Figurines ») ; chemin complet sinon."""
@@ -197,6 +266,33 @@ class DuplicatesDialog(QDialog):
             path = item.child(0).data(0, _PATH_ROLE)
         if path:
             reveal(path)
+
+    def select(self, rule: str | None) -> None:
+        """Remplace les coches par celles de ``rule`` ; aucune si None."""
+        self.tree.blockSignals(True)
+        for g in range(self.tree.topLevelItemCount()):
+            head = self.tree.topLevelItem(g)
+            children = [head.child(c) for c in range(head.childCount())]
+            entries = [self._entry(child) for child in children]
+            # Seulement les fichiers encore là : une partie a pu partir à la corbeille.
+            identical = self.report.groups[children[0].data(0, _ENTRY_ROLE)[0]].identical
+            discard = to_discard(DuplicateGroup(entries, identical), rule) if rule else []
+            for child, entry in zip(children, entries):
+                chosen = any(entry is e for e in discard)
+                child.setCheckState(0, Qt.CheckState.Checked if chosen else Qt.CheckState.Unchecked)
+        self.tree.blockSignals(False)
+        self.tree.viewport().update()
+        self._show_selection()
+
+    def _entry(self, child: QTreeWidgetItem):
+        group, index = child.data(0, _ENTRY_ROLE)
+        return self.report.groups[group].files[index]
+
+    def _show_selection(self) -> None:
+        """Nombre de fichiers cochés et place qu'ils prennent, à côté du bouton de la corbeille."""
+        chosen = [self._entry(child) for child, _ in self.checked()] if self.report else []
+        self.selection_label.setText(
+            tr("gui.dupes.selection", n=len(chosen), size=format_size(sum(e.size for e in chosen))) if chosen else "")
 
     def checked(self) -> list[tuple[QTreeWidgetItem, Path]]:
         found = []
@@ -250,6 +346,7 @@ class DuplicatesDialog(QDialog):
         message = tr("gui.dupes.trashed", n=moved)
         if no_bin:
             message += " " + tr("gui.dupes.no_bin", n=no_bin)
+        self._show_selection()
         self.status_label.setText(message)
         return moved
 

@@ -83,6 +83,31 @@ class DuplicateReport:
         return sum(g.recoverable for g in self.groups)
 
 
+#: Sélections toutes faites de la fenêtre « Doublons ».
+RULES = ("converted", "smallest", "newest", "shortest")
+
+
+def to_discard(group: DuplicateGroup, rule: str) -> list[FileEntry]:
+    """Fichiers du groupe à écarter selon ``rule`` ; il en reste toujours au moins un.
+
+    « converted » : les originaux dont un .drc est dans le groupe. « smallest », « newest », « shortest » :
+    tout sauf le plus petit, le plus récent, ou celui au chemin le plus court. Un 3MF n'est écarté que face à
+    des copies exactes : sinon il porte aussi des plateaux, couleurs et réglages que les autres n'ont pas.
+    """
+    if rule == "converted":
+        converted = any(e.kind == FileKind.DRC for e in group.files)
+        chosen = [e for e in group.files if converted and e.kind != FileKind.DRC]
+    else:
+        def path_key(e: FileEntry) -> tuple:
+            return len(str(e.path)), str(e.path)
+
+        order = {"smallest": lambda e: (e.size, *path_key(e)), "newest": lambda e: (-e.mtime, *path_key(e)),
+                 "shortest": path_key}[rule]
+        kept = min(group.files, key=order)
+        chosen = [e for e in group.files if e is not kept]
+    return [e for e in chosen if group.identical or e.kind != FileKind.THREEMF]
+
+
 def write_csv(report: DuplicateReport, path: Path) -> None:
     """Un fichier par ligne : groupe, sorte de doublon, chemin, format, taille."""
     import csv

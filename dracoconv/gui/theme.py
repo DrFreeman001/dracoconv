@@ -1,9 +1,46 @@
 """Application-wide colour themes, including the native system preference."""
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication
 
 THEMES = ('system', 'light', 'dark')
+#: Couleurs d'état (clair, sombre) : pastilles des étapes, avertissements, sortes de doublons.
+_STATUS = {
+    'done': ('#0f7b3f', '#4cc38a'), 'action': ('#b45309', '#efb45e'), 'error': ('#c42b1c', '#ff8a80'),
+    'running': ('#1f6fc4', '#6cb2ff'), 'idle': ('#7a828e', '#8b93a0'), 'locked': ('#b9c0ca', '#525a66'),
+}
+
+
+def is_dark() -> bool:
+    return QApplication.palette().color(QPalette.ColorRole.Window).lightness() < 128
+
+
+def status_color(status: str) -> QColor:
+    return QColor(_STATUS[status][is_dark()])
+
+
+def badge(status: str, text: str = '', size: int = 22) -> QIcon:
+    """Pastille ronde de la couleur de l'état, avec un signe ou un numéro au centre."""
+    scale = 3  # nette sur les écrans à 150 % et plus
+    pixmap = QPixmap(size * scale, size * scale)
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(status_color(status))
+    painter.drawEllipse(QRectF(1, 1, size - 2, size - 2))
+    if text:
+        font = QFont(QApplication.font())
+        font.setPixelSize(round(size * 0.58))
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor('#14171b' if is_dark() and status != 'locked' else '#ffffff'))
+        painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, text)
+    painter.end()
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Mode.Selected)  # sans la teinte que Qt pose sur la ligne choisie
+    return icon
 
 
 def apply_theme(name: str, system_scheme=None) -> None:
