@@ -23,12 +23,16 @@ _DECODE_KINDS = {FileKind.DRC, FileKind.ZIP}
 
 class SourcePage(QWidget):
     scanned = Signal(object)
+    #: L'analyse précédente ne vaut plus (dossier ou filtre changé) : rien ne doit partir de l'ancien plan.
+    invalidated = Signal()
     direction_changed = Signal(str)
 
     def __init__(self, state: AppState, parent: QWidget | None = None):
         super().__init__(parent)
         self.state = state
         self._worker: Worker | None = None
+        self._stale = False  # l'analyse en cours porte sur un choix qui a changé depuis
+        self._stopped = False  # l'utilisateur a arrêté l'analyse en cours
         self._status: tuple[str, dict] = ("gui.source.empty", {})
 
         self.intro_label = QLabel()
@@ -72,10 +76,13 @@ class SourcePage(QWidget):
         exclude_row.addWidget(self.exclude_edit, 1)
 
         self.scan_button = QPushButton()
+        self.stop_scan_button = QPushButton()
+        self.stop_scan_button.setEnabled(False)
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
         scan_row = QHBoxLayout()
         scan_row.addWidget(self.scan_button)
+        scan_row.addWidget(self.stop_scan_button)
         scan_row.addWidget(self.status_label, 1)
 
         self.result_group = QGroupBox()
@@ -105,10 +112,14 @@ class SourcePage(QWidget):
         self.add_files_button.clicked.connect(self._pick_files)
         self.remove_button.clicked.connect(self._remove_selected)
         self.scan_button.clicked.connect(self.start_scan)
+        self.stop_scan_button.clicked.connect(self.stop_scan)
+        for box in (*self.kind_boxes.values(), self.open_zips_box):
+            box.toggled.connect(lambda _checked: self.invalidate())
+        self.exclude_edit.textChanged.connect(lambda _text: self.invalidate())
         self.direction_combo.currentIndexChanged.connect(self._direction_chosen)
         self._pending_scan = QTimer(self)
         self._pending_scan.setSingleShot(True)
-        self._pending_scan.setInterval(600)
+        self._pending_scan.setInterval(500)
         self._pending_scan.timeout.connect(self._scan_when_idle)
         self._apply_direction()
         self.retranslate()
@@ -120,6 +131,27 @@ class SourcePage(QWidget):
         if path not in self.state.roots:
             self.state.roots.append(path)
             self.roots_list.addItem(str(path))
+            self.invalidate()
+
+    def invalidate(self) -> None:
+        """Oublie l'analyse précédente tout de suite, et en relance une dès que les changements s'arrêtent."""
+        self.state.inventory = None
+        self.state.projection = None
+        if self._worker is not None:
+            self._stale = True
+            self._worker.request_stop()
+        if self.state.roots:
+            self._pending_scan.start()
+            self._set_status("gui.source.pending")
+        else:
+            self._pending_scan.stop()
+            self._set_status("gui.source.empty")
+        self._fill_table()
+        self.invalidated.emit()
+
+    def busy(self) -> bool:
+        """Vrai si une analyse tourne ou va partir."""
+        return self._worker is not None or self._pending_scan.isActive()
 
     def open_paths(self, paths, direction: str) -> None:
         """Ajoute des chemins venus de l'Explorateur, règle le sens et relance l'analyse un peu plus tard,
@@ -129,7 +161,6 @@ class SourcePage(QWidget):
             self.direction_combo.setCurrentIndex(index)
         for path in paths:
             self.add_root(Path(path))
-        self._pending_scan.start()
 
     def _scan_when_idle(self) -> None:
         if self._worker is not None:
@@ -152,12 +183,14 @@ class SourcePage(QWidget):
             row = self.roots_list.row(item)
             self.roots_list.takeItem(row)
             del self.state.roots[row]
+            self.invalidate()
 
     # -- sens de conversion --------------------------------------------------------------------
 
     def _direction_chosen(self, _index: int) -> None:
         self.state.direction = self.direction_combo.currentData()
         self._apply_direction()
+        self.invalidate()
         self.direction_changed.emit(self.state.direction)
 
     def _apply_direction(self) -> None:
@@ -179,8 +212,11 @@ class SourcePage(QWidget):
     def start_scan(self) -> None:
         if self._worker is not None or not self.state.roots:
             return
+        self._pending_scan.stop()
+        self._stale = self._stopped = False
         self.activity.start()
         self.scan_button.setEnabled(False)
+        self.stop_scan_button.setEnabled(True)
         self._set_status("gui.source.scanning", n=0)
         self._worker = Worker(scan, list(self.state.roots), self.scan_options(),
                               progress_arg="on_progress", stop_arg="stop", parent=self)
@@ -189,16 +225,37 @@ class SourcePage(QWidget):
         self._worker.failed.connect(self._scan_failed)
         self._worker.start()
 
-    def _scan_failed(self, message: str) -> None:
+    def stop_scan(self) -> None:
+        if self._worker is not None:
+            self._stopped = True
+            self._worker.request_stop()
+
+    def wait(self) -> None:
+        """Arrête l'analyse et attend sa fin (fermeture de la fenêtre)."""
+        self._pending_scan.stop()
+        if self._worker is not None:
+            self._worker.request_stop()
+            self._worker.wait()
+
+    def _scan_over(self) -> None:
         self._worker = None
         self.activity.stop()
         self.scan_button.setEnabled(True)
+        self.stop_scan_button.setEnabled(False)
+
+    def _scan_failed(self, message: str) -> None:
+        self._scan_over()
         self.status_label.setText(message)
+        self.invalidated.emit()
 
     def _scan_done(self, inventory: Inventory) -> None:
-        self._worker = None
-        self.activity.stop()
-        self.scan_button.setEnabled(True)
+        self._scan_over()
+        if self._stale:  # les choix ont changé pendant l'analyse : une autre est déjà programmée
+            return
+        if self._stopped:  # liste incomplète : ne pas la faire passer pour le contenu des dossiers
+            self._set_status("gui.source.stopped")
+            self.invalidated.emit()
+            return
         self.state.inventory = inventory
         self.state.projection = None
         self._set_status("gui.source.done", n=inventory.count(), size=inventory.total_bytes())
@@ -247,6 +304,7 @@ class SourcePage(QWidget):
         self.open_zips_box.setText(tr("gui.source.open_zips"))
         self.exclude_label.setText(tr("gui.source.exclude"))
         self.scan_button.setText(tr("gui.source.scan"))
+        self.stop_scan_button.setText(tr("gui.source.stop"))
         self.result_group.setTitle(tr("gui.source.result"))
         self.table.setHorizontalHeaderLabels([tr("cli.col.kind"), tr("cli.col.files"), tr("cli.col.size")])
         self._set_status(self._status[0], **self._status[1])

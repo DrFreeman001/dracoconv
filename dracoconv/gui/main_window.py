@@ -138,6 +138,7 @@ class MainWindow(QMainWindow):
         self.next_button.clicked.connect(
             lambda: self.steps.setCurrentRow(min(len(_STEPS) - 1, self.steps.currentRow() + 1)))
         self.source_page.scanned.connect(self._inventory_changed)
+        self.source_page.invalidated.connect(self._inventory_dropped)
         self.source_page.direction_changed.connect(self._direction_changed)
         self.settings_page.changed.connect(self._settings_changed)
         self.projection_page.quality_ready.connect(
@@ -307,6 +308,11 @@ class MainWindow(QMainWindow):
         self.projection_page.settings_changed()
         self.convert_page.refresh_plan()
 
+    def _inventory_dropped(self) -> None:
+        """Dossiers ou filtres changés : le plan et la projection se vident sans attendre la nouvelle analyse."""
+        self.projection_page.settings_changed()
+        self.convert_page.refresh_plan()
+
     def _settings_changed(self) -> None:
         self.projection_page.settings_changed()
         self.convert_page.refresh_plan()
@@ -376,6 +382,7 @@ class MainWindow(QMainWindow):
             page.retranslate()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - API Qt
+        self.source_page.wait()
         self.projection_page.stop()
         self.convert_page.wait()
         super().closeEvent(event)

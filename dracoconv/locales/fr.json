@@ -233,10 +233,10 @@
   "gui.source.kinds": "Types de fichiers",
   "gui.source.open_zips": "Ouvrir les archives ZIP pour y chercher des modèles",
   "gui.source.exclude": "Dossiers à exclure (noms séparés par des virgules)",
-  "gui.source.scan": "Analyser",
+  "gui.source.scan": "Actualiser l'analyse",
   "gui.source.scanning": "Analyse en cours… {n} fichiers trouvés",
   "gui.source.done": "Analyse terminée : {n} fichiers, {size}",
-  "gui.source.empty": "Ajoutez un fichier ou un dossier, puis lancez l'analyse.",
+  "gui.source.empty": "Ajoutez un fichier ou un dossier : l'analyse démarre toute seule.",
   "gui.source.ignored": "Ignorés : {details}",
   "gui.source.result": "Résultat de l'analyse",
   "gui.settings.profile": "Profil",
@@ -274,7 +274,7 @@
   "gui.projection.budget": "Durée maximale (s)",
   "gui.projection.sampling": "Encodage de l'échantillon… {done}/{total}",
   "gui.projection.measuring": "Mesure de la qualité…",
-  "gui.projection.no_inventory": "Lancez d'abord l'analyse à l'étape 1.",
+  "gui.projection.no_inventory": "Ajoutez d'abord des fichiers à l'étape 1.",
   "gui.projection.decode_note": "La projection concerne la conversion vers Draco. Au retour, les fichiers reprennent leur taille d'origine.",
   "gui.projection.no_gain": "Fichiers sans gain dans l'échantillon : {n}",
   "gui.projection.quality": "Qualité",
@@ -424,5 +424,8 @@
   "gui.watch.save": "Enregistrer",
   "gui.watch.task_failed": "La tâche planifiée n'a pas pu être modifiée : {error}",
   "gui.watch.started": "Passage lancé en arrière-plan. Le résultat s'affichera dans « Derniers passages ».",
-  "gui.watch.notify_title": "dracoconv : dossiers surveillés"
+  "gui.watch.notify_title": "dracoconv : dossiers surveillés",
+  "gui.source.stop": "Arrêter l'analyse",
+  "gui.source.pending": "Les choix ont changé : nouvelle analyse…",
+  "gui.source.stopped": "Analyse arrêtée. « Actualiser l'analyse » pour la reprendre."
 }

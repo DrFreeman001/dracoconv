@@ -233,10 +233,10 @@
   "gui.source.kinds": "File kinds",
   "gui.source.open_zips": "Open ZIP archives to look for models",
   "gui.source.exclude": "Folders to exclude (comma-separated names)",
-  "gui.source.scan": "Scan",
+  "gui.source.scan": "Refresh scan",
   "gui.source.scanning": "Scanning… {n} files found",
   "gui.source.done": "Scan finished: {n} files, {size}",
-  "gui.source.empty": "Add a file or a folder, then start the scan.",
+  "gui.source.empty": "Add a file or a folder: the scan starts on its own.",
   "gui.source.ignored": "Ignored: {details}",
   "gui.source.result": "Scan result",
   "gui.settings.profile": "Profile",
@@ -274,7 +274,7 @@
   "gui.projection.budget": "Maximum time (s)",
   "gui.projection.sampling": "Encoding the sample… {done}/{total}",
   "gui.projection.measuring": "Measuring quality…",
-  "gui.projection.no_inventory": "Run the scan at step 1 first.",
+  "gui.projection.no_inventory": "Add files in step 1 first.",
   "gui.projection.decode_note": "The projection is about converting to Draco. Converting back restores the original sizes.",
   "gui.projection.no_gain": "Files with no gain in the sample: {n}",
   "gui.projection.quality": "Quality",
@@ -424,5 +424,8 @@
   "gui.watch.save": "Save",
   "gui.watch.task_failed": "The scheduled task could not be changed: {error}",
   "gui.watch.started": "Run started in the background. The result will show in \"Last runs\".",
-  "gui.watch.notify_title": "dracoconv: watched folders"
+  "gui.watch.notify_title": "dracoconv: watched folders",
+  "gui.source.stop": "Stop scan",
+  "gui.source.pending": "Selection changed: scanning again…",
+  "gui.source.stopped": "Scan stopped. Click \"Refresh scan\" to run it again."
 }
