@@ -15,6 +15,7 @@ from ...scan import DEFAULT_EXCLUDES, Inventory, ScanOptions, scan
 from ..state import AppState
 from ..workers import Worker
 from ..activity import ActivityBar
+from .settings import quoted
 
 _KINDS = (FileKind.STL, FileKind.OBJ, FileKind.PLY, FileKind.THREEMF, FileKind.ZIP, FileKind.DRC)
 _ENCODE_KINDS = {FileKind.STL, FileKind.OBJ, FileKind.PLY, FileKind.THREEMF, FileKind.ZIP}
@@ -218,6 +219,19 @@ class SourcePage(QWidget):
         extra = tuple(name.strip() for name in self.exclude_edit.text().split(",") if name.strip())
         return ScanOptions(kinds=self.selected_kinds(), exclude_dirs=DEFAULT_EXCLUDES + extra,
                            look_inside_zips=self.open_zips_box.isChecked())
+
+    def command_options(self) -> list[str]:
+        """Filtres de cette étape, tels que la ligne de commande les écrit."""
+        parts = []
+        wanted, kinds = _ENCODE_KINDS if self.state.direction == "encode" else _DECODE_KINDS, self.selected_kinds()
+        if kinds != wanted:  # une virgule seule : aucun type (vide signifierait « tous »)
+            parts += ["--kinds", ",".join(k.value for k in _KINDS if k in kinds) or ","]
+        if not self.open_zips_box.isChecked():
+            parts.append("--no-zip")
+        for name in self.exclude_edit.text().split(","):
+            if name.strip():
+                parts += ["--exclude", quoted(name.strip())]
+        return parts
 
     def start_scan(self) -> None:
         if self._worker is not None or not self.state.roots:

@@ -240,7 +240,7 @@
   "gui.source.ignored": "Ignorés : {details}",
   "gui.source.result": "Résultat de l'analyse",
   "gui.settings.profile": "Profil",
-  "gui.settings.save_profile": "Enregistrer ce profil…",
+  "gui.settings.save_profile": "Enregistrer sous…",
   "gui.settings.profile_name": "Nom du profil",
   "gui.settings.engine": "Moteur Draco",
   "gui.settings.engine.auto": "Automatique (recommandé)",
@@ -432,5 +432,16 @@
   "watch.log.no_folder": "aucun dossier surveillé accessible",
   "watch.log.nothing": "rien à convertir ({n} fichier(s) récent(s) gardés pour le passage suivant)",
   "watch.log.run": "{done} converti(s), {failed} échec(s), {skipped} ignoré(s), {saved} gagnés",
-  "watch.log.waiting": "{n} récent(s) en attente"
+  "watch.log.waiting": "{n} récent(s) en attente",
+  "profile.error.reserved": "Nom de profil réservé ou vide : « {name} »",
+  "profile.error.unknown": "Aucun profil enregistré ne s'appelle « {name} »",
+  "profile.error.exists": "Un profil s'appelle déjà « {name} »",
+  "gui.settings.rename_profile": "Renommer…",
+  "gui.settings.delete_profile": "Supprimer",
+  "gui.settings.delete_confirm": "Supprimer le profil « {name} » ? Les réglages affichés ne changent pas.",
+  "gui.settings.delete_watched": "Les dossiers surveillés l'utilisent : ils passeront au profil « {profile} ».",
+  "gui.settings.command_folder": "dossier",
+  "cli.cmd.profiles": "Liste les profils de réglages ; renomme ou supprime ceux que vous avez enregistrés.",
+  "cli.opt.profile_rename": "Renomme un profil enregistré.",
+  "cli.opt.profile_delete": "Supprime un profil enregistré."
 }

@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, fields, replace
 
-from .config import config_dir
+from .config import config_dir, load_prefs, save_prefs
+from .i18n import tr
 from .params import CATALOG
 from .quality import bits_for_tolerance
 
@@ -106,14 +107,38 @@ def _write_profiles(profiles: dict[str, EncodeSettings]) -> None:
     _profiles_file().write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def save_profile(name: str, settings: EncodeSettings) -> None:
+def _checked_name(name: str) -> str:
     name = name.strip()
-    if not name or name in PROFILES:
-        raise ValueError(f"nom de profil réservé ou vide : {name!r}")
+    if not name or name in PROFILES or name == "custom":  # « custom » : réglages sans profil, dans la fenêtre
+        raise ValueError(tr("profile.error.reserved", name=name))
+    return name
+
+
+def save_profile(name: str, settings: EncodeSettings) -> None:
+    name = _checked_name(name)
     settings.validate()
     profiles = user_profiles()
     profiles[name] = settings
     _write_profiles(profiles)
+
+
+def rename_profile(old: str, new: str) -> None:
+    """Renomme un profil sans changer sa place ; les dossiers surveillés qui l'utilisent suivent."""
+    new, profiles = _checked_name(new), user_profiles()
+    if old not in profiles:
+        raise ValueError(tr("profile.error.unknown", name=old))
+    if new == old:
+        return
+    if new in profiles:
+        raise ValueError(tr("profile.error.exists", name=new))
+    _write_profiles({new if name == old else name: settings for name, settings in profiles.items()})
+    if used_by_watch(old):
+        save_prefs({"watch": {**load_prefs()["watch"], "profile": new}})
+
+
+def used_by_watch(name: str) -> bool:
+    """Vrai si les dossiers surveillés convertissent avec ce profil."""
+    return (load_prefs().get("watch") or {}).get("profile") == name
 
 
 def delete_profile(name: str) -> None:

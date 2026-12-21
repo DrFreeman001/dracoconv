@@ -1,4 +1,4 @@
-"""Ligne de commande : dracoconv scan | estimate | quality | encode | decode | params | gui."""
+"""Ligne de commande : dracoconv scan | estimate | quality | encode | decode | duplicates | profiles | params | gui."""
 from __future__ import annotations
 
 import argparse
@@ -28,7 +28,7 @@ from .quality import (
     REFERENCE_MARKS_MM, curve, error_bound_mm, measure, quantization_step_mm, theoretical_error_mm,
 )
 from .scan import DEFAULT_EXCLUDES, ScanOptions, scan
-from .settings import PROFILES, EncodeSettings, resolve_bits, user_profiles
+from .settings import PROFILES, EncodeSettings, delete_profile, rename_profile, resolve_bits, user_profiles
 
 EXIT_OK, EXIT_PARTIAL, EXIT_USAGE = 0, 1, 2
 _KIND_ORDER = ("stl", "obj", "ply", "3mf", "zip", "drc")
@@ -135,6 +135,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_scan_options(p)
     p.add_argument("--workers", type=int, help=tr("cli.opt.workers"))
     p.add_argument("--csv", type=Path, help=tr("cli.opt.duplicates_csv"))
+
+    p = commands.add_parser("profiles", help=tr("cli.cmd.profiles"), description=tr("cli.cmd.profiles"))
+    action = p.add_mutually_exclusive_group()
+    action.add_argument("--rename", nargs=2, metavar=("OLD", "NEW"), help=tr("cli.opt.profile_rename"))
+    action.add_argument("--delete", metavar="NAME", help=tr("cli.opt.profile_delete"))
 
     commands.add_parser("gui", help=tr("cli.cmd.gui"), description=tr("cli.cmd.gui"))
     return parser
@@ -497,6 +502,20 @@ def cmd_duplicates(args) -> int:
     return EXIT_OK
 
 
+def cmd_profiles(args) -> int:
+    if args.rename:
+        rename_profile(*args.rename)
+    elif args.delete:
+        if args.delete not in user_profiles():
+            raise UsageError(tr("profile.error.unknown", name=args.delete))
+        delete_profile(args.delete)
+    for name in PROFILES:
+        print(f"{name:<22}{tr('profile.' + name)}")
+    for name in user_profiles():
+        print(name)
+    return EXIT_OK
+
+
 def cmd_gui(args) -> int:
     from .gui.app import main as gui_main
 
@@ -505,7 +524,8 @@ def cmd_gui(args) -> int:
 
 _COMMANDS = {
     "scan": cmd_scan, "estimate": cmd_estimate, "quality": cmd_quality, "encode": cmd_encode,
-    "decode": cmd_decode, "params": cmd_params, "duplicates": cmd_duplicates, "gui": cmd_gui,
+    "decode": cmd_decode, "params": cmd_params, "duplicates": cmd_duplicates,
+    "profiles": cmd_profiles, "gui": cmd_gui,
 }
 
 

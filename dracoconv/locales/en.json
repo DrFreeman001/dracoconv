@@ -240,7 +240,7 @@
   "gui.source.ignored": "Ignored: {details}",
   "gui.source.result": "Scan result",
   "gui.settings.profile": "Profile",
-  "gui.settings.save_profile": "Save this profile…",
+  "gui.settings.save_profile": "Save as…",
   "gui.settings.profile_name": "Profile name",
   "gui.settings.engine": "Draco engine",
   "gui.settings.engine.auto": "Automatic (recommended)",
@@ -432,5 +432,16 @@
   "watch.log.no_folder": "no watched folder can be reached",
   "watch.log.nothing": "nothing to convert ({n} recent file(s) left for the next run)",
   "watch.log.run": "{done} converted, {failed} failed, {skipped} skipped, {saved} saved",
-  "watch.log.waiting": "{n} recent waiting"
+  "watch.log.waiting": "{n} recent waiting",
+  "profile.error.reserved": "Profile name is reserved or empty: \"{name}\"",
+  "profile.error.unknown": "No saved profile is called \"{name}\"",
+  "profile.error.exists": "A profile is already called \"{name}\"",
+  "gui.settings.rename_profile": "Rename…",
+  "gui.settings.delete_profile": "Delete",
+  "gui.settings.delete_confirm": "Delete the profile \"{name}\"? The settings on screen stay as they are.",
+  "gui.settings.delete_watched": "The watched folders use it: they will switch to the \"{profile}\" profile.",
+  "gui.settings.command_folder": "folder",
+  "cli.cmd.profiles": "Lists the settings profiles; renames or deletes the ones you saved.",
+  "cli.opt.profile_rename": "Renames a saved profile.",
+  "cli.opt.profile_delete": "Deletes a saved profile."
 }

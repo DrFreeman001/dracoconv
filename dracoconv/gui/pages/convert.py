@@ -21,6 +21,7 @@ from ..state import AppState
 from ..workers import Worker
 from ..activity import ActivityBar
 from ..tables import paths_first
+from .settings import quoted
 
 _MODES = ("keep", "mirror", "replace")
 _FORMATS = ("stl", "obj", "ply")
@@ -34,6 +35,7 @@ class ConvertPage(QWidget):
     progressed = Signal(int, int)
     #: Vrai au lancement d'un lot, faux à sa fin, quelle qu'en soit l'issue.
     running_changed = Signal(bool)
+    options_changed = Signal()
 
     def __init__(self, state: AppState, get_settings: Callable[[], EncodeSettings],
                  get_engine: Callable[[], str | None], parent: QWidget | None = None):
@@ -116,6 +118,8 @@ class ConvertPage(QWidget):
         self.originals_group.buttonToggled.connect(lambda *_: self._options_changed())
         self.mirror_edit.textChanged.connect(lambda *_: self._options_changed())
         self.replace_confirm.toggled.connect(lambda *_: self._update_buttons())
+        for signal in (self.replace_confirm.toggled, self.allow_no_gain.toggled, self.workers_spin.valueChanged):
+            signal.connect(lambda *_: self.options_changed.emit())
         self.format_combo.currentIndexChanged.connect(lambda *_: self._options_changed())
         self.browse_button.clicked.connect(self._browse)
         self.start_button.clicked.connect(self.start)
@@ -146,6 +150,23 @@ class ConvertPage(QWidget):
             prefer_engine=self._get_engine(), skip_if_no_gain=not self.allow_no_gain.isChecked(),
         )
 
+    def command_options(self) -> list[str]:
+        """Options de cette étape, telles que la ligne de commande les écrit."""
+        options, parts = self.options(), []
+        if options.originals != "keep":
+            parts += ["--originals", options.originals]
+        if options.originals == "mirror":
+            parts += ["--mirror-dir", quoted(options.mirror_dir or tr("gui.convert.mirror_dir"))]
+        if options.originals == "replace" and options.confirm_replace:
+            parts.append("--replace-originals")
+        if options.direction == "decode":
+            parts += ["--format", options.output_format]
+        elif not options.skip_if_no_gain:
+            parts.append("--allow-no-gain")
+        if options.workers != BatchOptions().resolved_workers():
+            parts += ["--workers", str(options.workers)]
+        return parts
+
     def _options_changed(self) -> None:
         mode = self.mode()
         for widget in (self.mirror_label, self.mirror_edit, self.browse_button):
@@ -154,6 +175,7 @@ class ConvertPage(QWidget):
         if mode != "replace":
             self.replace_confirm.setChecked(False)
         self.refresh_plan()
+        self.options_changed.emit()
 
     def direction_changed(self) -> None:
         decoding = self.state.direction == "decode"

@@ -1,20 +1,23 @@
 """Étape 2 : réglages d'encodage, chacun expliqué."""
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
-    QScrollArea, QSplitter, QVBoxLayout, QWidget,
+    QApplication, QComboBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget,
 )
 
 from ...engine import CliEngine, DracoPyEngine
 from ...i18n import format_number, tr
 from ...params import CATALOG
 from ...quality import bits_for_tolerance, quantization_step_mm, theoretical_error_mm
-from ...settings import PROFILES, EncodeSettings, save_profile, user_profiles
+from ...settings import (
+    PROFILES, EncodeSettings, delete_profile, rename_profile, save_profile, used_by_watch, user_profiles,
+)
 from ..param_panel import HelpPanel, ParamRow
 
 _TYPICAL_EXTENT_MM = 100.0
@@ -24,18 +27,39 @@ _BITS_OF_ATTRIBUTE = {"texcoord_bits": "texcoord", "normal_bits": "normal", "gen
 _REFERENCE_ONLY = ("metadata", "preserve_polygons", "generic_bits")
 
 
+@dataclass
+class CommandContext:
+    """Ce que les autres étapes ajoutent à la commande équivalente."""
+
+    direction: str = "encode"
+    paths: list[Path] = field(default_factory=list)
+    options: list[str] = field(default_factory=list)
+
+
+def quoted(value) -> str:
+    """Argument entre guillemets ; une barre oblique finale (« D:\\ ») est doublée, sinon elle les annulerait."""
+    text = str(value)
+    trailing = len(text) - len(text.rstrip("\\"))
+    return f'"{text}{chr(92) * trailing}"'
+
+
 class SettingsPage(QWidget):
     changed = Signal()
+    #: La liste des profils a changé (enregistré, renommé, supprimé) ou un autre est sélectionné.
+    profiles_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.paths: list[Path] = []
+        #: Rempli par la fenêtre, qui connaît le sens, les dossiers et les options des autres étapes.
+        self.command_context: Callable[[], CommandContext] = CommandContext
         self._extent: float | None = None
         self.rows: dict[str, ParamRow] = {}
 
         self.profile_label = QLabel()
         self.profile_combo = QComboBox()
         self.save_profile_button = QPushButton()
+        self.rename_profile_button = QPushButton()
+        self.delete_profile_button = QPushButton()
         self.engine_label = QLabel()
         self.engine_combo = QComboBox()
         for data in (None, "dracopy", "reference"):
@@ -43,7 +67,8 @@ class SettingsPage(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.profile_label)
         top.addWidget(self.profile_combo, 1)
-        top.addWidget(self.save_profile_button)
+        for button in (self.save_profile_button, self.rename_profile_button, self.delete_profile_button):
+            top.addWidget(button)
         top.addSpacing(24)
         top.addWidget(self.engine_label)
         top.addWidget(self.engine_combo, 1)
@@ -100,6 +125,8 @@ class SettingsPage(QWidget):
         self.profile_combo.currentIndexChanged.connect(self._profile_chosen)
         self.engine_combo.currentIndexChanged.connect(self._engine_chosen)
         self.save_profile_button.clicked.connect(self._ask_profile_name)
+        self.rename_profile_button.clicked.connect(self._ask_new_name)
+        self.delete_profile_button.clicked.connect(self._confirm_delete)
         self.copy_button.clicked.connect(lambda: QApplication.clipboard().setText(self.command_line()))
 
         self._fill_profiles("lossless")
@@ -144,15 +171,24 @@ class SettingsPage(QWidget):
         index = self.profile_combo.findData(selected)
         self.profile_combo.setCurrentIndex(index if index >= 0 else self.profile_combo.findData("custom"))
         self.profile_combo.blockSignals(False)
+        self._profile_selected()
 
     def _select_profile(self, name: str) -> None:
         self.profile_combo.blockSignals(True)
         self.profile_combo.setCurrentIndex(self.profile_combo.findData(name))
         self.profile_combo.blockSignals(False)
+        self._profile_selected()
+
+    def _profile_selected(self) -> None:
+        """Seuls les profils de l'utilisateur se renomment et se suppriment."""
+        own = self.profile_combo.currentData() in user_profiles()
+        self.rename_profile_button.setEnabled(own)
+        self.delete_profile_button.setEnabled(own)
+        self.profiles_changed.emit()
 
     def _profile_chosen(self, _index: int) -> None:
-        name = self.profile_combo.currentData()
-        profile = self._all_profiles().get(name)
+        self._profile_selected()
+        profile = self._all_profiles().get(self.profile_combo.currentData())
         if profile is None:
             return
         for pid, row in self.rows.items():
@@ -170,9 +206,28 @@ class SettingsPage(QWidget):
             try:
                 self.save_profile_as(name)
             except ValueError as exc:
-                from PySide6.QtWidgets import QMessageBox
-
                 QMessageBox.warning(self, tr("gui.error.title"), str(exc))
+
+    def _ask_new_name(self) -> None:
+        old = self.profile_combo.currentData()
+        name, accepted = QInputDialog.getText(
+            self, tr("gui.settings.rename_profile"), tr("gui.settings.profile_name"), text=old)
+        if accepted and name.strip():
+            try:
+                rename_profile(old, name)
+            except ValueError as exc:
+                QMessageBox.warning(self, tr("gui.error.title"), str(exc))
+            else:
+                self._fill_profiles(name.strip())
+
+    def _confirm_delete(self) -> None:
+        name = self.profile_combo.currentData()
+        text = tr("gui.settings.delete_confirm", name=name)
+        if used_by_watch(name):
+            text += "\n\n" + tr("gui.settings.delete_watched", profile=tr("profile.lossless"))
+        if QMessageBox.question(self, tr("gui.settings.delete_profile"), text) == QMessageBox.StandardButton.Yes:
+            delete_profile(name)
+            self._fill_profiles(self._matching_profile(self.settings()))
 
     # -- réactions -----------------------------------------------------------------------------
 
@@ -191,6 +246,9 @@ class SettingsPage(QWidget):
     def _refresh(self) -> None:
         self._update_states()
         self._update_effects()
+        self.refresh_command()
+
+    def refresh_command(self) -> None:
         self.command_preview.setText(self.command_line())
 
     def _update_states(self) -> None:
@@ -244,9 +302,15 @@ class SettingsPage(QWidget):
     # -- commande équivalente ------------------------------------------------------------------
 
     def command_line(self) -> str:
-        settings, defaults = self.settings(), EncodeSettings()
-        parts = ["dracoconv", "encode"]
-        parts += [f'"{p}"' for p in self.paths] or ["<dossier>"]
+        context = self.command_context()
+        parts = ["dracoconv", context.direction]
+        parts += [quoted(p) for p in context.paths] or [f"<{tr('gui.settings.command_folder')}>"]
+        if context.direction == "encode":  # « decode » n'a ni réglages Draco ni choix du moteur
+            parts += self._encode_options()
+        return " ".join(parts + context.options)
+
+    def _encode_options(self) -> list[str]:
+        settings, defaults, parts = self.settings(), EncodeSettings(), []
         for spec in CATALOG.values():
             value = getattr(settings, spec.id)
             if value == getattr(defaults, spec.id):
@@ -259,13 +323,15 @@ class SettingsPage(QWidget):
                 parts += [spec.cli_flag, f"{value:g}"]
         if self.engine():
             parts += ["--engine", self.engine()]
-        return " ".join(parts)
+        return parts
 
     # -- langue --------------------------------------------------------------------------------
 
     def retranslate(self) -> None:
         self.profile_label.setText(tr("gui.settings.profile"))
         self.save_profile_button.setText(tr("gui.settings.save_profile"))
+        self.rename_profile_button.setText(tr("gui.settings.rename_profile"))
+        self.delete_profile_button.setText(tr("gui.settings.delete_profile"))
         self.engine_label.setText(tr("gui.settings.engine"))
         for index, key in enumerate(("auto", "dracopy", "reference")):
             self.engine_combo.setItemText(index, tr(f"gui.settings.engine.{key}"))

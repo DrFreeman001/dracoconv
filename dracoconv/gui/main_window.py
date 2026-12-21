@@ -20,7 +20,7 @@ from ..i18n import format_size, get_language, set_language, tr
 from .pages.convert import ConvertPage
 from .pages.journal import JournalPage
 from .pages.projection import ProjectionPage
-from .pages.settings import SettingsPage
+from .pages.settings import CommandContext, SettingsPage
 from .pages.source import SourcePage
 from .state import AppState
 
@@ -147,6 +147,8 @@ class MainWindow(QMainWindow):
         self.source_page.invalidated.connect(self._inventory_dropped)
         self.source_page.direction_changed.connect(self._direction_changed)
         self.settings_page.changed.connect(self._settings_changed)
+        self.settings_page.command_context = self._command_context
+        self.convert_page.options_changed.connect(self.settings_page.refresh_command)
         self.projection_page.quality_ready.connect(
             lambda _q: self.settings_page.set_reference_extent(self.state.reference_extent))
         self.convert_page.journal_changed.connect(self.journal_page.load)
@@ -349,7 +351,6 @@ class MainWindow(QMainWindow):
             self.convert_page.refresh_plan()
 
     def _inventory_changed(self, _inventory) -> None:
-        self.settings_page.paths = list(self.state.roots)
         self.projection_page.settings_changed()
         self.convert_page.refresh_plan()
 
@@ -357,6 +358,11 @@ class MainWindow(QMainWindow):
         """Dossiers ou filtres changés : le plan et la projection se vident sans attendre la nouvelle analyse."""
         self.projection_page.settings_changed()
         self.convert_page.refresh_plan()
+        self.settings_page.refresh_command()
+
+    def _command_context(self) -> CommandContext:
+        return CommandContext(self.state.direction, list(self.state.roots),
+                              self.source_page.command_options() + self.convert_page.command_options())
 
     def _settings_changed(self) -> None:
         self.projection_page.settings_changed()
