@@ -420,7 +420,7 @@
   "gui.watch.note": "A single conversion process, at low priority; no run on battery. A file changed less than five minutes ago waits for the next run (download in progress). ZIP files are not opened.",
   "gui.watch.log": "Last runs",
   "gui.watch.log_empty": "No run yet.",
-  "gui.watch.run_now": "Run now",
+  "gui.watch.run_now": "Save and run now",
   "gui.watch.save": "Save",
   "gui.watch.task_failed": "The scheduled task could not be changed: {error}",
   "gui.watch.started": "Run started in the background. The result will show in \"Last runs\".",
@@ -428,5 +428,9 @@
   "gui.source.stop": "Stop scan",
   "gui.source.pending": "Selection changed: scanning again…",
   "gui.source.stopped": "Scan stopped. Click \"Refresh scan\" to run it again.",
-  "gui.batch.queued": "Conversion running: {n} received item(s) will open when the batch ends."
+  "gui.batch.queued": "Conversion running: {n} received item(s) will open when the batch ends.",
+  "watch.log.no_folder": "no watched folder can be reached",
+  "watch.log.nothing": "nothing to convert ({n} recent file(s) left for the next run)",
+  "watch.log.run": "{done} converted, {failed} failed, {skipped} skipped, {saved} saved",
+  "watch.log.waiting": "{n} recent waiting"
 }

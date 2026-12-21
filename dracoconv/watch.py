@@ -87,6 +87,7 @@ def _lower_priority() -> None:
 def run_once(config: WatchConfig, stop: threading.Event | None = None, now: float | None = None) -> dict:
     """Un passage : recense, convertit ce qui est nouveau, journalise. Rend le résumé du lot."""
     from .batch import BatchOptions, Journal, build_plan, run
+    from .i18n import format_size, tr
     from .io.sniff import MODEL_KINDS
     from .scan import ScanOptions, scan
     from .settings import PROFILES, user_profiles
@@ -96,7 +97,7 @@ def run_once(config: WatchConfig, stop: threading.Event | None = None, now: floa
     empty = {"total": 0, "done": 0, "skipped": 0, "failed": 0, "pending": 0, "bytes_before": 0,
              "bytes_after": 0, "reasons": {}, "paused": None, "waiting": 0}
     if not folders:
-        _append_log("aucun dossier surveillé accessible")
+        _append_log(tr("watch.log.no_folder"))
         return empty
     settings = {**PROFILES, **user_profiles()}.get(config.profile, PROFILES["lossless"])
     options = BatchOptions(direction="encode", originals=config.originals,
@@ -110,7 +111,7 @@ def run_once(config: WatchConfig, stop: threading.Event | None = None, now: floa
     if not items:
         summary = dict(empty, waiting=waiting)
         if waiting:
-            _append_log(f"rien à convertir ({waiting} fichier(s) récent(s) gardés pour le passage suivant)")
+            _append_log(tr("watch.log.nothing", n=waiting))
         return summary
     path = journal_path()
     for old in (path, path.with_name(path.name + "-journal")):
@@ -126,8 +127,9 @@ def run_once(config: WatchConfig, stop: threading.Event | None = None, now: floa
         journal.close()
     summary["waiting"] = waiting
     saved = summary["bytes_before"] - summary["bytes_after"]
-    _append_log(f"{summary['done']} converti(s), {summary['failed']} échec(s), {summary['skipped']} ignoré(s), "
-                f"{saved / 2**20:.1f} Mo gagnés" + (f", {waiting} récent(s) en attente" if waiting else ""))
+    text = tr("watch.log.run", done=summary["done"], failed=summary["failed"], skipped=summary["skipped"],
+              saved=format_size(saved))
+    _append_log(text + (", " + tr("watch.log.waiting", n=waiting) if waiting else ""))
     return summary
 
 

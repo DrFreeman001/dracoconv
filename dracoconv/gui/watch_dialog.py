@@ -1,6 +1,7 @@
 """Fenêtre « Dossiers surveillés » : réglages et tâche planifiée de Windows."""
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPlainTextEdit,
     QPushButton, QRadioButton, QVBoxLayout,
@@ -72,6 +73,8 @@ class WatchDialog(QDialog):
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(200)
 
+        self.status_label = QLabel()
+        self.status_label.setWordWrap(True)
         self.run_button = QPushButton(tr("gui.watch.run_now"))
         self.save_button = QPushButton(tr("gui.watch.save"))
         close = QPushButton(tr("gui.dupes.close"))
@@ -102,19 +105,32 @@ class WatchDialog(QDialog):
         layout.addWidget(note)
         layout.addWidget(QLabel(tr("gui.watch.log")))
         layout.addWidget(self.log_view, 1)
+        layout.addWidget(self.status_label)
         layout.addLayout(bottom)
+        for signal in (self.folders.model().rowsInserted, self.folders.model().rowsRemoved,
+                       self.enabled_box.toggled):
+            signal.connect(lambda *_: self._refresh())
         self._load_log()
         self._refresh()
+        # Un passage tourne dans un autre processus : son résultat n'arrive que par le journal.
+        self._log_timer = QTimer(self)
+        self._log_timer.setInterval(2000)
+        self._log_timer.timeout.connect(self._load_log)
+        self._log_timer.start()
 
     def _refresh(self) -> None:
         self.replace_confirm.setVisible(self.replace_radio.isChecked())
         ok = not self.replace_radio.isChecked() or self.replace_confirm.isChecked()
         self.save_button.setEnabled(ok)
-        self.run_button.setEnabled(watch.task_installed())
+        # « Lancer » enregistre d'abord : il faut des réglages complets et une tâche à lancer.
+        self.run_button.setEnabled(ok and self.enabled_box.isChecked() and self.folders.count() > 0)
 
     def _load_log(self) -> None:
         lines = watch.read_log(30)
-        self.log_view.setPlainText("\n".join(lines) if lines else tr("gui.watch.log_empty"))
+        text = "\n".join(lines) if lines else tr("gui.watch.log_empty")
+        if text != self.log_view.toPlainText():  # sinon la position de lecture serait perdue
+            self.log_view.setPlainText(text)
+            self.log_view.verticalScrollBar().setValue(self.log_view.verticalScrollBar().maximum())
 
     def _add_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, tr("gui.source.add_folder"))
@@ -150,9 +166,12 @@ class WatchDialog(QDialog):
         return True
 
     def _run_now(self) -> None:
+        """Enregistre ce qui est affiché, puis lance la tâche : elle lit ses réglages sur le disque."""
+        if not self.save():
+            return
         try:
             watch.run_task_now()
         except OSError as exc:
             QMessageBox.warning(self, tr("gui.watch.title"), tr("gui.watch.task_failed", error=str(exc)))
             return
-        QMessageBox.information(self, tr("gui.watch.title"), tr("gui.watch.started"))
+        self.status_label.setText(tr("gui.watch.started"))

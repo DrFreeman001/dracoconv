@@ -420,7 +420,7 @@
   "gui.watch.note": "Un seul processus de conversion, en priorité basse ; pas de passage sur batterie. Un fichier modifié depuis moins de cinq minutes attend le passage suivant (téléchargement en cours). Les ZIP ne sont pas ouverts.",
   "gui.watch.log": "Derniers passages",
   "gui.watch.log_empty": "Aucun passage pour l'instant.",
-  "gui.watch.run_now": "Lancer un passage maintenant",
+  "gui.watch.run_now": "Enregistrer et lancer un passage",
   "gui.watch.save": "Enregistrer",
   "gui.watch.task_failed": "La tâche planifiée n'a pas pu être modifiée : {error}",
   "gui.watch.started": "Passage lancé en arrière-plan. Le résultat s'affichera dans « Derniers passages ».",
@@ -428,5 +428,9 @@
   "gui.source.stop": "Arrêter l'analyse",
   "gui.source.pending": "Les choix ont changé : nouvelle analyse…",
   "gui.source.stopped": "Analyse arrêtée. « Actualiser l'analyse » pour la reprendre.",
-  "gui.batch.queued": "Conversion en cours : {n} élément(s) reçu(s) seront ouverts à la fin du lot."
+  "gui.batch.queued": "Conversion en cours : {n} élément(s) reçu(s) seront ouverts à la fin du lot.",
+  "watch.log.no_folder": "aucun dossier surveillé accessible",
+  "watch.log.nothing": "rien à convertir ({n} fichier(s) récent(s) gardés pour le passage suivant)",
+  "watch.log.run": "{done} converti(s), {failed} échec(s), {skipped} ignoré(s), {saved} gagnés",
+  "watch.log.waiting": "{n} récent(s) en attente"
 }

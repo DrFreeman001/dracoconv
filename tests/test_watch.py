@@ -93,3 +93,73 @@ def test_dialog_saves_config_and_task(qtbot, tmp_path, monkeypatch):
     assert WatchConfig.load().originals == "replace" and WatchConfig.load().folders == [str(tmp_path)]
     dialog.enabled_box.setChecked(False)
     assert dialog.save() and calls[-1] == ("remove",)
+
+
+def _dialog(qtbot, monkeypatch, calls, installed=True):
+    from PySide6.QtWidgets import QMessageBox
+
+    from dracoconv.gui.watch_dialog import WatchDialog
+
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: calls.append("message"))
+    monkeypatch.setattr(watch, "task_installed", lambda: installed)
+    monkeypatch.setattr(watch, "install_task", lambda config: calls.append(("install", config.profile)))
+    monkeypatch.setattr(watch, "remove_task", lambda: calls.append("remove"))
+    monkeypatch.setattr(watch, "run_task_now", lambda: calls.append(("run", WatchConfig.load().profile)))
+    dialog = WatchDialog()
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def test_run_now_saves_the_dialog_first_and_follows_the_log(qtbot, tmp_path, monkeypatch):
+    WatchConfig(folders=[str(tmp_path)], profile="lossless").save()
+    calls = []
+    dialog = _dialog(qtbot, monkeypatch, calls)
+    dialog.profile_combo.setCurrentIndex(dialog.profile_combo.findData("tolerance"))
+    dialog.run_button.click()
+    assert calls[:2] == [("install", "tolerance"), ("run", "tolerance")]
+    watch._append_log("passage de test")
+    qtbot.waitUntil(lambda: "passage de test" in dialog.log_view.toPlainText(), timeout=10_000)
+
+
+def test_run_now_needs_a_complete_configuration(qtbot, tmp_path, monkeypatch):
+    dialog = _dialog(qtbot, monkeypatch, [])
+    assert not dialog.run_button.isEnabled()  # aucun dossier
+    dialog.folders.addItem(str(tmp_path))
+    assert dialog.run_button.isEnabled()
+    dialog.replace_radio.setChecked(True)
+    assert not dialog.run_button.isEnabled()  # corbeille non confirmée
+    dialog.replace_confirm.setChecked(True)
+    assert dialog.run_button.isEnabled()
+    dialog.enabled_box.setChecked(False)
+    assert not dialog.run_button.isEnabled()  # enregistrer retirerait la tâche à lancer
+
+
+def test_run_now_stops_if_saving_fails(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    WatchConfig(folders=[str(tmp_path)]).save()
+    calls = []
+    dialog = _dialog(qtbot, monkeypatch, calls)
+
+    def refuse(_config):
+        raise OSError("refusé")
+
+    monkeypatch.setattr(watch, "install_task", refuse)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: calls.append("alerte"))
+    dialog.run_button.click()
+    assert calls == ["alerte"]
+
+
+def test_log_follows_the_language(tmp_path, sphere):
+    from dracoconv.i18n import set_language
+
+    write_binary_stl(tmp_path / "a.stl", sphere)
+    _age(tmp_path / "a.stl", 3600)
+    set_language("en")
+    try:
+        run_once(WatchConfig(folders=[str(tmp_path / "absent")]))
+        run_once(WatchConfig(folders=[str(tmp_path)]))
+    finally:
+        set_language("fr")
+    first, second = watch.read_log()[-2:]
+    assert "no watched folder" in first and "1 converted" in second and "converti(s)" not in second
