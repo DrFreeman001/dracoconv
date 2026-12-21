@@ -113,34 +113,29 @@ Filename: "{app}\dracoconv-gui.exe"; Description: "{cm:LaunchProgram,{#AppName}}
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN dracoconv-surveillance /F"; RunOnceId: "RemoveWatchTask"; Flags: runhidden
 
 [Code]
-function PathContains(const Paths, Dir: string): Boolean;
-begin
-  Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') > 0;
-end;
+#include "path.pas"
 
 function NeedsAddPath(Dir: string): Boolean;
 var
   Paths: string;
+  Found: Boolean;
 begin
   if not RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) then
     Paths := '';
-  Result := not PathContains(Paths, Dir);
+  WithoutPathEntry(Paths, Dir, Found);
+  Result := not Found;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Paths, Dir: string;
-  P: Integer;
+  Paths: string;
+  Found: Boolean;
 begin
   if CurUninstallStep <> usPostUninstall then
     exit;
   if not RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) then
     exit;
-  Dir := ExpandConstant('{app}');
-  P := Pos(';' + Uppercase(Dir), Uppercase(Paths));
-  if P > 0 then
-  begin
-    Delete(Paths, P, Length(Dir) + 1);
+  Paths := WithoutPathEntry(Paths, ExpandConstant('{app}'), Found);
+  if Found then
     RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Paths);
-  end;
 end;
