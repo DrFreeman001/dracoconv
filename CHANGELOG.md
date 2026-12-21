@@ -19,6 +19,7 @@ Comportements modifiés
 
 Corrections
 
+- Choisir un dossier et l'un de ses sous-dossiers comptait deux fois les mêmes fichiers : un fichier unique passait pour son propre doublon et pouvait être coché pour la corbeille.
 - Décocher un type de fichier, exclure ou retirer un dossier après l'analyse laissait l'ancien plan en place, et la conversion traitait quand même ces fichiers.
 - Une fenêtre ouverte sans fichier n'était pas reconnue : un clic droit dans l'Explorateur en ouvrait une seconde.
 - Ouvrir des fichiers pendant un lot modifiait la sélection en cours ; ils attendent maintenant la fin du lot.

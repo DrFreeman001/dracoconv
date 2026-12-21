@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
@@ -272,6 +273,22 @@ def group(prints: dict[int, Fingerprint]) -> list[list[int]]:
     return [sorted(g) for g in groups.values() if len(g) > 1]
 
 
+def _distinct(files: list[FileEntry]) -> list[FileEntry]:
+    """Un seul chemin par fichier réel : jonction, lecteur réseau ou lien physique mènent au même contenu.
+
+    Sans cela, le fichier passerait pour son propre doublon et « garder le plus petit » écarterait le seul exemplaire.
+    """
+    kept: dict[object, FileEntry] = {}
+    for entry in files:
+        try:
+            stat = os.stat(long_path(entry.path))
+            key: object = (stat.st_dev, stat.st_ino) if stat.st_ino else entry.path
+        except OSError:
+            key = entry.path
+        kept.setdefault(key, entry)
+    return list(kept.values())
+
+
 def find_duplicates(
     entries: list[FileEntry],
     workers: int = 1,
@@ -341,7 +358,9 @@ def find_duplicates(
         cache.close()
     report.examined = len(prints)
     for members in group(prints):
-        files = [models[i] for i in members]
+        files = _distinct([models[i] for i in members])
+        if len(files) < 2:
+            continue
         identical = len({prints[i].digest for i in members}) == 1
         report.groups.append(DuplicateGroup(sorted(files, key=lambda e: (e.size, str(e.path).lower())), identical))
     report.groups.sort(key=lambda g: -g.recoverable)

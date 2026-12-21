@@ -119,6 +119,9 @@ def scan(
     options = options or ScanOptions()
     excluded = {name.lower() for name in options.exclude_dirs}
     inventory = Inventory()
+    # Un dossier et son sous-dossier peuvent être donnés ensemble : chaque fichier ne compte qu'une fois,
+    # sinon il passerait pour son propre doublon.
+    seen: set[str] = set()
     for root in roots:
         if stop is not None and stop.is_set():
             break
@@ -131,6 +134,10 @@ def scan(
             inventory.ignored["access_denied"] += 1
             continue
         for path_text, stat in files:
+            key = os.path.normcase(path_text.removeprefix("\\\\?\\"))
+            if key in seen:
+                continue
+            seen.add(key)
             entry = _entry(path_text, stat, options, inventory)
             if entry is None:
                 continue
