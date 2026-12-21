@@ -5,6 +5,16 @@ import multiprocessing
 import sys
 
 
+def handle_request(window, direction: str | None, paths: list) -> None:
+    """Demande d'un autre lancement : ouvrir des fichiers, ou seulement revenir devant."""
+    from .launch import FOCUS
+
+    if direction == FOCUS or not paths:
+        window.bring_to_front()
+    else:
+        window.open_paths(paths, direction)
+
+
 def main(argv: list[str] | None = None) -> int:
     """dracoconv-gui [--encode|--decode|--slicer|--watch] [chemins...]"""
     multiprocessing.freeze_support()
@@ -25,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return run(paths)
     channel = claim_or_forward(direction, paths)
-    if channel is True:  # une fenêtre déjà ouverte a reçu les chemins
+    if channel is True:  # une fenêtre déjà ouverte a pris le relais
         return 0
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
@@ -44,12 +54,16 @@ def main(argv: list[str] | None = None) -> int:
     if channel is not None:
         def receive() -> None:
             while not channel.requests.empty():
-                window.open_paths(*reversed(channel.requests.get_nowait()))
+                handle_request(window, *channel.requests.get_nowait())
 
         timer = QTimer(window)
         timer.timeout.connect(receive)
         timer.start(200)
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        if channel is not None:
+            channel.close()
 
 
 if __name__ == "__main__":

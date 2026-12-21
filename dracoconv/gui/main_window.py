@@ -186,10 +186,7 @@ class MainWindow(QMainWindow):
             return
         self.steps.setCurrentRow(0)
         self.source_page.open_paths(paths, direction or infer_direction(paths))
-        if self.isMinimized():
-            self.showNormal()
-        self.raise_()
-        self.activateWindow()
+        self.bring_to_front()
 
     def show_duplicates(self):
         """Fenêtre « Doublons » sur les dossiers de l'étape Source."""
@@ -279,15 +276,15 @@ class MainWindow(QMainWindow):
             body += " " + tr("gui.notify.saved", size=format_size(saved))
         tray = QSystemTrayIcon(icon, self)
         tray.setToolTip("dracoconv")
-        tray.messageClicked.connect(self._bring_to_front)
-        tray.activated.connect(lambda _reason: self._bring_to_front())
+        tray.messageClicked.connect(self.bring_to_front)
+        tray.activated.connect(lambda _reason: self.bring_to_front())
         tray.show()
         tray.showMessage(title, body, QSystemTrayIcon.MessageIcon.Information, 10_000)
         self._last_notification = (title, body)
         # L'icône ne sert qu'à porter la notification : elle disparaît ensuite.
         QTimer.singleShot(20_000, tray.deleteLater)
 
-    def _bring_to_front(self) -> None:
+    def bring_to_front(self) -> None:
         if self.isMinimized():
             self.showNormal()
         self.raise_()

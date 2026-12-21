@@ -500,7 +500,7 @@ def cmd_duplicates(args) -> int:
 def cmd_gui(args) -> int:
     from .gui.app import main as gui_main
 
-    return gui_main()
+    return gui_main([])  # sans arguments : « gui » n'est pas un fichier à ouvrir
 
 
 _COMMANDS = {
