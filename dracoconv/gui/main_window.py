@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from time import monotonic
 
 from PySide6.QtCore import QFileInfo, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
@@ -41,6 +42,9 @@ class _UpdateNotice(QObject):
         threading.Thread(target=run, daemon=True).start()
 
 
+#: L'Explorateur lance un processus par fichier sélectionné : ce qui arrive à moins de ce délai du chemin
+#: précédent fait partie de la même sélection et s'y ajoute, au lieu de la remplacer.
+_SAME_SELECTION_S = 3.0
 _STEPS = ("source", "settings", "projection", "convert", "journal")
 _LANGUAGE_NAMES = {"fr": "Français", "en": "English"}
 
@@ -48,6 +52,8 @@ _LANGUAGE_NAMES = {"fr": "Français", "en": "English"}
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self._last_opened: tuple[float, str] | None = None  # (instant, sens) de la dernière ouverture
+        self._queued: list[tuple[list[Path], str, bool]] = []  # ouvertures demandées pendant un lot
         self.state = AppState()
         self.settings_page = SettingsPage()
         self.source_page = SourcePage(self.state)
@@ -145,6 +151,7 @@ class MainWindow(QMainWindow):
             lambda _q: self.settings_page.set_reference_extent(self.state.reference_extent))
         self.convert_page.journal_changed.connect(self.journal_page.load)
         self._taskbar = TaskbarProgress()
+        self.convert_page.running_changed.connect(self._batch_running)
         self.convert_page.progressed.connect(self._batch_progress)
         self.convert_page.finished.connect(self._batch_finished)
         self.journal_page.retry_requested.connect(self.convert_page.retry_failed)
@@ -160,9 +167,15 @@ class MainWindow(QMainWindow):
             return []
         return [Path(url.toLocalFile()) for url in mime.urls() if url.isLocalFile() and url.toLocalFile()]
 
+    @staticmethod
+    def _accept_copy(event) -> None:
+        """Toujours une copie : accepter un déplacement autoriserait la source à effacer ses fichiers."""
+        event.setDropAction(Qt.DropAction.CopyAction)
+        event.accept()
+
     def dragEnterEvent(self, event) -> None:  # noqa: N802 - API Qt
         if self._dropped_paths(event.mimeData()):
-            event.acceptProposedAction()
+            self._accept_copy(event)
         else:
             event.ignore()
 
@@ -174,18 +187,37 @@ class MainWindow(QMainWindow):
         if not paths:
             event.ignore()
             return
-        event.acceptProposedAction()
-        self.open_paths(paths)
+        self._accept_copy(event)
+        self.open_paths(paths, add=bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier))
 
-    def open_paths(self, paths, direction: str | None = None) -> None:
-        """Ouvre des fichiers ou dossiers (clic droit de l'Explorateur) et ramène la fenêtre devant."""
+    def open_paths(self, paths, direction: str | None = None, add: bool | None = None) -> None:
+        """Ouvre des fichiers ou dossiers et ramène la fenêtre devant.
+
+        Ils remplacent la sélection actuelle, ou s'y ajoutent si ``add``. Sans consigne (clic droit de
+        l'Explorateur), seuls s'ajoutent ceux qui arrivent dans la foulée des précédents. Pendant un lot,
+        rien ne change : les chemins attendent sa fin.
+        """
         from .launch import infer_direction
 
         paths = list(paths)
         if not paths:
             return
+        direction = direction or infer_direction(paths)
+        now = monotonic()
+        if add is None:
+            last = self._last_opened
+            add = last is not None and last[1] == direction and now - last[0] < _SAME_SELECTION_S
+            self._last_opened = (now, direction)
+        else:
+            self._last_opened = None
+        if self.convert_page.running():
+            self._queued.append((paths, direction, add))
+            count = sum(len(queued) for queued, _, _ in self._queued)
+            self.statusBar().showMessage(tr("gui.batch.queued", n=count))
+            self.bring_to_front()
+            return
         self.steps.setCurrentRow(0)
-        self.source_page.open_paths(paths, direction or infer_direction(paths))
+        self.source_page.open_paths(paths, direction, add)
         self.bring_to_front()
 
     def show_duplicates(self):
@@ -248,6 +280,22 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, tr("gui.slicer.pick"), "", tr("gui.slicer.programs") + " (*.exe)")
         if path:
             slicer.choose(path)
+
+    def _batch_running(self, running: bool) -> None:
+        self.source_page.setEnabled(not running)
+        if not running and self._queued:
+            QTimer.singleShot(0, self._open_queued)
+
+    def _open_queued(self) -> None:
+        """Ouvre ce qui est arrivé pendant le lot, dans l'ordre."""
+        if self.convert_page.running():  # relancé entre-temps : attendre encore
+            return
+        queued, self._queued = self._queued, []
+        self.statusBar().clearMessage()
+        if queued:
+            self.steps.setCurrentRow(0)
+        for paths, direction, add in queued:
+            self.source_page.open_paths(paths, direction, add)
 
     def _batch_progress(self, done: int, total: int) -> None:
         hwnd = int(self.winId())

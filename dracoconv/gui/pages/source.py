@@ -153,9 +153,19 @@ class SourcePage(QWidget):
         """Vrai si une analyse tourne ou va partir."""
         return self._worker is not None or self._pending_scan.isActive()
 
-    def open_paths(self, paths, direction: str) -> None:
-        """Ajoute des chemins venus de l'Explorateur, règle le sens et relance l'analyse un peu plus tard,
-        pour qu'une sélection de plusieurs fichiers arrivant un par un ne lance qu'une analyse."""
+    def clear_roots(self) -> None:
+        if self.state.roots:
+            self.state.roots.clear()
+            self.roots_list.clear()
+            self.invalidate()
+
+    def open_paths(self, paths, direction: str, add: bool = False) -> None:
+        """Ouvre des chemins venus de l'Explorateur, à la place des précédents sauf si ``add``.
+
+        L'analyse part un peu plus tard : une sélection de plusieurs fichiers arrivant un par un n'en
+        lance qu'une."""
+        if not add:
+            self.clear_roots()
         index = self.direction_combo.findData(direction)
         if index >= 0 and index != self.direction_combo.currentIndex():
             self.direction_combo.setCurrentIndex(index)

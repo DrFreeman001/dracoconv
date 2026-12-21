@@ -32,6 +32,8 @@ class ConvertPage(QWidget):
     journal_changed = Signal(object)
     #: (fichiers traités, total) à chaque fichier d'un lot en cours ; (-1, 0) si le lot s'arrête sur une erreur.
     progressed = Signal(int, int)
+    #: Vrai au lancement d'un lot, faux à sa fin, quelle qu'en soit l'issue.
+    running_changed = Signal(bool)
 
     def __init__(self, state: AppState, get_settings: Callable[[], EncodeSettings],
                  get_engine: Callable[[], str | None], parent: QWidget | None = None):
@@ -252,9 +254,12 @@ class ConvertPage(QWidget):
         self._worker.finished_ok.connect(self._on_finished)
         self._worker.failed.connect(self._on_failed)
         self._update_buttons()
+        self.running_changed.emit(True)
         self._worker.start()
-        self._update_buttons()
         self.progressed.emit(0, total)
+
+    def running(self) -> bool:
+        return self._worker is not None
 
     def request_stop(self) -> None:
         if self._worker is not None:
@@ -277,6 +282,7 @@ class ConvertPage(QWidget):
         self.journal_changed.emit(self.state.journal)
         self.refresh_plan()
         self.finished.emit(summary)
+        self.running_changed.emit(False)
 
     def _on_failed(self, message: str) -> None:
         self.activity.stop()
@@ -284,6 +290,7 @@ class ConvertPage(QWidget):
         self.status_label.setText(message)
         self._update_buttons()
         self.progressed.emit(-1, 0)
+        self.running_changed.emit(False)
 
     def _set_status(self, key: str, **values) -> None:
         self._status = (key, values)

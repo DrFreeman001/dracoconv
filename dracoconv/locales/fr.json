@@ -226,7 +226,7 @@
   "gui.source.direction": "Sens de conversion",
   "gui.source.encode": "Vers Draco (.drc)",
   "gui.source.decode": "Depuis Draco (.drc)",
-  "gui.source.roots": "Fichiers, dossiers ou disques à traiter (vous pouvez aussi les glisser sur la fenêtre)",
+  "gui.source.roots": "Fichiers, dossiers ou disques à traiter (glissez-les sur la fenêtre ; Ctrl pour ajouter à la liste)",
   "gui.source.add_folder": "Ajouter un dossier…",
   "gui.source.add_files": "Ajouter des fichiers…",
   "gui.source.remove": "Retirer",
@@ -427,5 +427,6 @@
   "gui.watch.notify_title": "dracoconv : dossiers surveillés",
   "gui.source.stop": "Arrêter l'analyse",
   "gui.source.pending": "Les choix ont changé : nouvelle analyse…",
-  "gui.source.stopped": "Analyse arrêtée. « Actualiser l'analyse » pour la reprendre."
+  "gui.source.stopped": "Analyse arrêtée. « Actualiser l'analyse » pour la reprendre.",
+  "gui.batch.queued": "Conversion en cours : {n} élément(s) reçu(s) seront ouverts à la fin du lot."
 }
