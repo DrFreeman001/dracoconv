@@ -12,9 +12,18 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import format_size, tr
+from ..io.paths import long_path
 from .workers import Worker
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole
+
+
+def _size_on_disk(path: Path) -> int:
+    """Taille actuelle, chemins de plus de 260 caractères compris ; 0 si le fichier a disparu."""
+    try:
+        return os.stat(long_path(path)).st_size
+    except OSError:
+        return 0
 
 
 def search(roots: list[Path], workers: int, on_progress=None, stop=None):
@@ -219,7 +228,7 @@ class DuplicatesDialog(QDialog):
         if not self._keeps_one_per_group():
             QMessageBox.warning(self, tr("gui.dupes.title"), tr("gui.dupes.keep_one"))
             return 0
-        size = sum(p.stat().st_size for _, p in chosen if p.exists())
+        size = sum(_size_on_disk(p) for _, p in chosen)
         if confirm and QMessageBox.question(
                 self, tr("gui.dupes.title"), tr("gui.dupes.confirm", n=len(chosen), size=format_size(size)),
         ) != QMessageBox.StandardButton.Yes:

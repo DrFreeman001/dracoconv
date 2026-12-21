@@ -35,6 +35,7 @@ _MEMORY_BASE = 300 << 20
 _MEMORY_FACTOR = 20
 _MEMORY_SHARE = 0.6  # part de la mémoire disponible que le lot s'autorise
 _DRIVE_FIXED = 3
+_MAX_RECYCLE_PATH = 260  # MAX_PATH de Windows, caractère de fin compris
 _MAX_POOL_RESTARTS = 3
 _SAME_MTIME_S = 2.0  # certains systèmes de fichiers arrondissent les dates à 2 secondes
 _STRIPPED_SUFFIXES = {".stl", ".obj", ".ply", ".3mf", ".drc"}
@@ -402,14 +403,17 @@ def _convert_item(item: PlanItem, settings: EncodeSettings, options: BatchOption
 
 
 def recycle_bin_available(path: Path) -> bool:
-    """Vrai si le volume de ``path`` a une corbeille utilisable.
+    """Vrai si ``path`` peut aller à la corbeille de son volume.
 
     Sans corbeille (partage réseau, clé USB, volume sans dossier de corbeille), Windows supprime
-    définitivement et sans erreur ce qu'on lui demande de « recycler ». Dans le doute, on répond
-    non : l'original est alors conservé.
+    définitivement et sans erreur ce qu'on lui demande de « recycler ». Un chemin de plus de 260
+    caractères court le même risque : l'API de la corbeille ne les prend pas en charge. Dans le
+    doute, on répond non : l'original est alors conservé.
     """
     if os.name != "nt":
         return True
+    if len(os.path.abspath(str(path))) >= _MAX_RECYCLE_PATH:
+        return False
     try:
         import ctypes
 
