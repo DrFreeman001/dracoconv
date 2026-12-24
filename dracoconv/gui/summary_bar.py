@@ -5,12 +5,14 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout
 
 from ..estimate import Projection
-from ..i18n import format_number, format_size, tr
+from ..i18n import format_number, format_size, get_language, tr
 from ..scan import Inventory
 
 
 class SummaryBar(QFrame):
     convert_requested = Signal()
+    theme_toggle_requested = Signal()
+    language_toggle_requested = Signal()
 
     def __init__(self, direction_combo: QComboBox, profile_combo: QComboBox, parent=None):
         """Les deux listes sont celles des étapes 1 et 2 : même contenu, et tout choix fait ici y est reporté."""
@@ -23,13 +25,19 @@ class SummaryBar(QFrame):
         self.files_title, self.files_value = QLabel(), QLabel()
         self.size_title, self.size_value = QLabel(), QLabel()
         self.saved_title, self.saved_value = QLabel(), QLabel()
+        self.theme_toggle_btn = QPushButton("◐")
+        self.theme_toggle_btn.setObjectName("pillBtn")
+        self.theme_toggle_btn.clicked.connect(self.theme_toggle_requested.emit)
+        self.lang_toggle_btn = QPushButton("EN")
+        self.lang_toggle_btn.setObjectName("pillBtn")
+        self.lang_toggle_btn.clicked.connect(self.language_toggle_requested.emit)
         self.convert_button = QPushButton()
         self.convert_button.setObjectName("primary")
         self.convert_button.clicked.connect(self.convert_requested.emit)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 10, 16, 10)
-        layout.setSpacing(24)
+        layout.setSpacing(20)
         for title, value in ((self.direction_label, self.direction_combo), (self.profile_label, self.profile_combo),
                              (self.files_title, self.files_value), (self.size_title, self.size_value),
                              (self.saved_title, self.saved_value)):
@@ -40,8 +48,10 @@ class SummaryBar(QFrame):
             column.addWidget(value, 1, Qt.AlignmentFlag.AlignVCenter)
             layout.addLayout(column)
             if isinstance(value, QLabel):
-                value.setObjectName("figure")
+                value.setObjectName("savedFigure" if value is self.saved_value else "figure")
         layout.addStretch(1)
+        layout.addWidget(self.theme_toggle_btn)
+        layout.addWidget(self.lang_toggle_btn)
         layout.addWidget(self.convert_button)
 
     def _mirror(self, source: QComboBox) -> QComboBox:
@@ -83,4 +93,7 @@ class SummaryBar(QFrame):
         self.saved_title.setText(tr("gui.bar.saved"))
         self.saved_title.setToolTip(tr("gui.bar.saved.tip"))
         self.saved_value.setToolTip(tr("gui.bar.saved.tip"))
+        self.lang_toggle_btn.setText("EN" if get_language() == "fr" else "FR")
+        self.lang_toggle_btn.setToolTip("Switch to English" if get_language() == "fr" else "Passer en français")
+        self.theme_toggle_btn.setToolTip(tr("gui.menu.theme"))
         self.convert_button.setText(tr("gui.bar.convert"))

@@ -22,7 +22,7 @@ from ..activity import ActivityBar
 
 _TYPICAL_EXTENT_MM = 100.0
 _KIND_ORDER = ("stl", "obj", "ply", "3mf", "zip")
-_MARK_COLORS = {"layer_height": "#7c3aed", "nozzle": "#b45309", "cad_tolerance": "#6b7280"}
+_MARK_COLORS = {"layer_height": "#7c3aed", "nozzle": "#d97706", "cad_tolerance": "#64748b"}
 
 
 def _sample_task(inventory, settings, engine, per_class, budget, report=None, stop=None):
@@ -271,8 +271,8 @@ class ProjectionPage(QWidget):
     def _draw_chart(self) -> None:
         chart = QChart()
         dark = QApplication.palette().color(self.backgroundRole()).lightness() < 128
-        if dark:
-            chart.setTheme(QChart.ChartTheme.ChartThemeDark)
+        chart.setTheme(QChart.ChartTheme.ChartThemeDark if dark else QChart.ChartTheme.ChartThemeLight)
+        self.saved_label.setStyleSheet(f"font-weight: 700; font-size: 15pt; color: {'#34d399' if dark else '#059669'};")
         chart.setTitle(tr("gui.chart.title"))
         chart.setBackgroundVisible(False)  # le fond est celui de la carte
         chart.setMargins(QMargins(4, 4, 4, 4))
@@ -297,7 +297,7 @@ class ProjectionPage(QWidget):
         extent = self._extent()
         theoretical = QLineSeries()
         theoretical.setName(tr("gui.chart.theoretical"))
-        theoretical.setColor(QColor("#4a9be8" if dark else "#1f6fc4"))
+        theoretical.setColor(QColor("#38bdf8" if dark else "#0284c7"))
         for bits in range(8, MAX_BITS + 1):
             theoretical.append(bits, theoretical_error_mm(extent, bits))
         add(theoretical, error_axis)
@@ -306,7 +306,7 @@ class ProjectionPage(QWidget):
             mark.setName(f"{tr('gui.chart.mark.' + name)} ({format_number(value, 2)} mm)")
             mark.append(8, value)
             mark.append(MAX_BITS, value)
-            color = {"layer_height": "#b69aff", "nozzle": "#efb45e", "cad_tolerance": "#b4becd"}[name] if dark else _MARK_COLORS[name]
+            color = {"layer_height": "#a855f7", "nozzle": "#f59e0b", "cad_tolerance": "#94a3b8"}[name] if dark else _MARK_COLORS[name]
             pen = QPen(QColor(color))
             pen.setWidthF(1.5)
             pen.setStyle(Qt.PenStyle.DashLine)
@@ -316,6 +316,7 @@ class ProjectionPage(QWidget):
         if quality is not None and quality.curve:
             measured = QLineSeries()
             measured.setName(tr("gui.chart.measured"))
+            measured.setColor(QColor("#818cf8" if dark else "#4f46e5"))
             measured.setPointsVisible(True)
             for point in quality.curve:
                 measured.append(point.bits, max(point.max_error_mm, 1e-7))
@@ -327,7 +328,7 @@ class ProjectionPage(QWidget):
             chart.addAxis(size_axis, Qt.AlignmentFlag.AlignRight)
             size = QLineSeries()
             size.setName(tr("gui.chart.size"))
-            size.setColor(QColor("#2e9e5b"))
+            size.setColor(QColor("#10b981" if dark else "#059669"))
             for point, pct in zip(quality.curve, quality.curve_size_pct):
                 size.append(point.bits, pct)
             add(size, size_axis)

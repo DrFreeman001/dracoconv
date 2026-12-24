@@ -1,16 +1,18 @@
 """Application-wide colour themes, including the native system preference."""
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication
 
 THEMES = ('system', 'light', 'dark')
-_ACCENT = '#2f74bd'
-#: Couleurs d'état (clair, sombre) : pastilles des étapes, avertissements, sortes de doublons.
+_ACCENT = '#38bdf8'
+_ACCENT_LIGHT = '#0284c7'
+_ACCENT_2 = '#6366f1'
+#: Couleurs d'état (clair, sombre) alignées sur le Design System PolyVault 3D.
 _STATUS = {
-    'done': ('#0f7b3f', '#4cc38a'), 'action': ('#b45309', '#efb45e'), 'error': ('#c42b1c', '#ff8a80'),
-    'running': ('#1f6fc4', '#6cb2ff'), 'idle': ('#7a828e', '#8b93a0'), 'locked': ('#b9c0ca', '#525a66'),
+    'done': ('#059669', '#10b981'), 'action': ('#d97706', '#f59e0b'), 'error': ('#dc2626', '#ef4444'),
+    'running': ('#0284c7', '#38bdf8'), 'idle': ('#64748b', '#64748b'), 'locked': ('#cbd5e1', '#334155'),
 }
 
 
@@ -38,12 +40,39 @@ def badge(status: str, text: str = '', size: int = 22) -> QIcon:
         font.setPixelSize(round(size * 0.58))
         font.setBold(True)
         painter.setFont(font)
-        painter.setPen(QColor('#14171b' if is_dark() and status != 'locked' else '#ffffff'))
+        painter.setPen(QColor('#0b0e16' if is_dark() and status != 'locked' else '#ffffff'))
         painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, text)
     painter.end()
     icon = QIcon(pixmap)
     icon.addPixmap(pixmap, QIcon.Mode.Selected)  # sans la teinte que Qt pose sur la ligne choisie
     return icon
+
+
+def brand_pixmap(size: int = 26) -> QPixmap:
+    """Emblème hexagonal isométrique PolyVault 3D (Cyan #38bdf8 + Indigo #6366f1)."""
+    scale = 3
+    pixmap = QPixmap(size * scale, size * scale)
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    s = size / 32.0
+    hex_pts = QPolygonF([
+        QPointF(16 * s, 2 * s), QPointF(29 * s, 9.5 * s), QPointF(29 * s, 22.5 * s),
+        QPointF(16 * s, 30 * s), QPointF(3 * s, 22.5 * s), QPointF(3 * s, 9.5 * s),
+    ])
+    accent = QColor('#38bdf8' if is_dark() else '#0284c7')
+    accent2 = QColor('#6366f1' if is_dark() else '#4f46e5')
+    painter.setBrush(QColor(56, 189, 248, 38))
+    painter.setPen(QPen(accent, 2.2 * s))
+    painter.drawPolygon(hex_pts)
+    painter.setPen(QPen(accent, 1.8 * s))
+    painter.drawLine(QPointF(3 * s, 9.5 * s), QPointF(16 * s, 17 * s))
+    painter.drawLine(QPointF(16 * s, 17 * s), QPointF(29 * s, 9.5 * s))
+    painter.setPen(QPen(accent2, 2.1 * s))
+    painter.drawLine(QPointF(16 * s, 17 * s), QPointF(16 * s, 30 * s))
+    painter.end()
+    return pixmap
 
 
 def apply_theme(name: str, system_scheme=None) -> None:
@@ -58,23 +87,23 @@ def apply_theme(name: str, system_scheme=None) -> None:
     dark = name == 'dark' or (name == 'system' and effective_scheme == Qt.ColorScheme.Dark)
     palette = QPalette()
     colors = {
-        'Window': '#202328' if dark else '#f3f4f6',
-        'WindowText': '#f1f3f5' if dark else '#20242a',
-        'Base': '#191c21' if dark else '#ffffff',
-        'AlternateBase': '#2e333b' if dark else '#e9edf2',
-        'Text': '#f1f3f5' if dark else '#20242a',
-        'Button': '#353b45' if dark else '#e4e8ee',
-        'ButtonText': '#f1f3f5' if dark else '#20242a',
-        'ToolTipBase': '#353b45' if dark else '#ffffff',
-        'ToolTipText': '#f1f3f5' if dark else '#20242a',
-        'Highlight': _ACCENT, 'HighlightedText': '#ffffff',
-        'Link': '#86bfff' if dark else '#1558a6',
-        'PlaceholderText': '#a5acb7' if dark else '#626b78',
+        'Window': '#0b0e16' if dark else '#f1f5f9',
+        'WindowText': '#f1f5f9' if dark else '#0f172a',
+        'Base': '#080b12' if dark else '#ffffff',
+        'AlternateBase': '#161d2e' if dark else '#e2e8f0',
+        'Text': '#f1f5f9' if dark else '#0f172a',
+        'Button': '#1e273d' if dark else '#e2e8f0',
+        'ButtonText': '#f1f5f9' if dark else '#0f172a',
+        'ToolTipBase': '#1e273d' if dark else '#ffffff',
+        'ToolTipText': '#f1f5f9' if dark else '#0f172a',
+        'Highlight': _ACCENT if dark else _ACCENT_LIGHT, 'HighlightedText': '#0b0e16' if dark else '#ffffff',
+        'Link': '#38bdf8' if dark else '#0284c7',
+        'PlaceholderText': '#94a3b8' if dark else '#64748b',
     }
     for role, value in colors.items():
         palette.setColor(getattr(QPalette.ColorRole, role), QColor(value))
     for role in ('Text', 'WindowText', 'ButtonText'):
-        palette.setColor(QPalette.ColorGroup.Disabled, getattr(QPalette.ColorRole, role), QColor('#89919e' if dark else '#747d89'))
+        palette.setColor(QPalette.ColorGroup.Disabled, getattr(QPalette.ColorRole, role), QColor('#64748b' if dark else '#94a3b8'))
     app.setPalette(palette)
     app.setFont(_font())
     app.setStyleSheet(_stylesheet(dark))
@@ -98,39 +127,67 @@ def _font() -> QFont:
 
 
 def _stylesheet(dark: bool) -> str:
-    """Bords fins, coins de 8 px et espacement ; les couleurs de fond et de texte viennent de la palette."""
+    """PolyVault 3D Obsidian & Light Studio Design System pour DracoConv."""
     c = {
-        'card': '#2a2e35' if dark else '#ffffff', 'border': '#3b414b' if dark else '#d9dde3',
-        'button': '#353b45' if dark else '#ffffff', 'hover': '#3f4652' if dark else '#eef2f7',
-        'pressed': '#2e333b' if dark else '#e2e8f0', 'muted': '#a5acb7' if dark else '#5d6673',
-        'disabled': '#747c88' if dark else '#8a929d', 'selected': '#2f4663' if dark else '#dce9f8',
-        'text': '#f1f3f5' if dark else '#20242a', 'accent': _ACCENT, 'link': '#86bfff' if dark else '#1558a6', 'accent_hover': '#4389d1',
+        'surface': '#111623' if dark else '#ffffff',
+        'card': '#161d2e' if dark else '#ffffff',
+        'border': '#243047' if dark else '#cbd5e1',
+        'button': '#1e273d' if dark else '#f8fafc',
+        'hover': '#26324d' if dark else '#e2e8f0',
+        'pressed': '#1c253a' if dark else '#cbd5e1',
+        'muted': '#94a3b8' if dark else '#475569',
+        'disabled': '#64748b' if dark else '#94a3b8',
+        'selected': 'rgba(56, 189, 248, 0.20)' if dark else 'rgba(2, 132, 199, 0.14)',
+        'selected_end': 'rgba(99, 102, 241, 0.12)' if dark else 'rgba(79, 70, 229, 0.08)',
+        'text': '#f1f5f9' if dark else '#0f172a',
+        'accent': '#38bdf8' if dark else '#0284c7',
+        'accent2': '#6366f1' if dark else '#4f46e5',
+        'accent_hover': '#7dd3fc' if dark else '#0369a1',
+        'success': '#34d399' if dark else '#059669',
+        'link': '#38bdf8' if dark else '#0284c7',
         'assets': (Path(__file__).parent / 'assets').as_posix(), 'arrow': 'light' if dark else 'dark',
-        'outline': '#7d8693' if dark else '#8a929d', 'scroll': '#4d5562' if dark else '#c3c9d2',
-        'accent_off': '#3a4350' if dark else '#cfd6df', 'field': '#191c21' if dark else '#ffffff',
+        'outline': '#475569' if dark else '#94a3b8',
+        'scroll': '#334155' if dark else '#cbd5e1',
+        'accent_off': '#1e293b' if dark else '#cbd5e1',
+        'field': '#0b0e16' if dark else '#f8fafc',
     }
     return """
-    QGroupBox { background: %(card)s; border: 1px solid %(border)s; border-radius: 8px;
-                margin-top: 24px; padding: 0; font-weight: 600; }
-    QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 4px; padding: 0 2px 4px 2px; }
-    QFrame#summaryBar { background: %(card)s; border: 1px solid %(border)s; border-radius: 8px; }
-    QLabel#caption { color: %(muted)s; font-size: 8.5pt; }
-    QLabel#figure { font-size: 12pt; font-weight: 600; }
-    QPushButton { background: %(button)s; border: 1px solid %(border)s; border-radius: 8px; padding: 6px 14px; }
-    QPushButton:hover { background: %(hover)s; }
+    QMenuBar { background: %(surface)s; border-bottom: 1px solid %(border)s; padding: 2px 6px; }
+    QMenuBar::item { padding: 4px 10px; border-radius: 6px; color: %(text)s; }
+    QMenuBar::item:selected { background: %(hover)s; }
+    QMenu { background: %(card)s; border: 1px solid %(border)s; border-radius: 8px; padding: 4px; }
+    QMenu::item { padding: 6px 20px; border-radius: 6px; }
+    QMenu::item:selected { background: %(hover)s; }
+    QGroupBox { background: %(card)s; border: 1px solid %(border)s; border-radius: 12px;
+                margin-top: 22px; padding: 0; font-weight: 600; }
+    QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 6px;
+                       padding: 0 4px 4px 4px; color: %(text)s; }
+    QFrame#sidebarPanel { background: %(surface)s; border: 1px solid %(border)s; border-radius: 12px; }
+    QFrame#summaryBar { background: %(surface)s; border: 1px solid %(border)s; border-radius: 12px; }
+    QLabel#brandTitle { font-size: 11.5pt; font-weight: 700; color: %(text)s; }
+    QLabel#brandSub { color: %(muted)s; font-size: 8pt; font-weight: 600; }
+    QLabel#caption { color: %(muted)s; font-size: 8pt; font-weight: 600; text-transform: uppercase; }
+    QLabel#figure { font-size: 11.5pt; font-weight: 700; color: %(text)s; }
+    QLabel#savedFigure { font-size: 11.5pt; font-weight: 700; color: %(success)s; }
+    QPushButton { background: %(button)s; border: 1px solid %(border)s; border-radius: 8px; padding: 6px 14px;
+                  font-weight: 600; }
+    QPushButton:hover { background: %(hover)s; border-color: %(accent)s; }
     QPushButton:pressed { background: %(pressed)s; }
     QPushButton:focus { border-color: %(accent)s; }
-    QPushButton:disabled { color: %(disabled)s; background: transparent; }
-    QPushButton#primary { background: %(accent)s; border-color: %(accent)s; color: #ffffff; font-weight: 600;
-                          padding: 8px 20px; }
-    QPushButton#primary:hover { background: %(accent_hover)s; }
-    QPushButton#primary:focus { border: 2px solid %(text)s; padding: 7px 19px; }
-    QPushButton#primary:disabled { background: %(accent_off)s; border-color: %(accent_off)s; color: %(disabled)s; }
+    QPushButton:disabled { color: %(disabled)s; background: transparent; border-color: %(border)s; }
+    QPushButton#pillBtn { background: %(card)s; border: 1px solid %(border)s; border-radius: 8px;
+                          padding: 6px 10px; font-weight: 700; min-width: 34px; }
+    QPushButton#pillBtn:hover { border-color: %(accent)s; background: %(hover)s; }
+    QPushButton#primary { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %(accent)s, stop:1 %(accent2)s);
+                          border: none; color: #ffffff; font-weight: 700; border-radius: 8px; padding: 8px 20px; }
+    QPushButton#primary:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %(accent_hover)s, stop:1 %(accent2)s); }
+    QPushButton#primary:focus { border: 2px solid %(text)s; padding: 6px 18px; }
+    QPushButton#primary:disabled { background: %(accent_off)s; border: 1px solid %(border)s; color: %(disabled)s; }
     QLineEdit { background: %(field)s; border: 1px solid %(border)s; border-radius: 8px; padding: 5px 8px; }
     QLineEdit:focus { border-color: %(accent)s; }
-    QComboBox { background: %(button)s; border: 1px solid %(border)s; border-radius: 8px; padding: 5px 10px;
+    QComboBox { background: %(field)s; border: 1px solid %(border)s; border-radius: 8px; padding: 5px 10px;
                 min-height: 18px; }
-    QComboBox:hover { background: %(hover)s; }
+    QComboBox:hover { border-color: %(accent)s; }
     QComboBox:focus { border-color: %(accent)s; }
     QComboBox:disabled { color: %(disabled)s; background: transparent; }
     QComboBox::drop-down { border: none; width: 26px; }
@@ -164,28 +221,31 @@ def _stylesheet(dark: bool) -> str:
     QListWidget::item { padding: 3px 4px; }
     QTableWidget { gridline-color: %(border)s; }
     QHeaderView { background: transparent; border: none; }
-    QHeaderView::section { background: %(card)s; color: %(muted)s; border: none;
+    QHeaderView::section { background: %(surface)s; color: %(muted)s; border: none; font-weight: 600;
                            border-bottom: 1px solid %(border)s; padding: 6px 8px; }
     QListWidget#sidebar { background: transparent; border: none; outline: none; }
-    QListWidget#sidebar::item { border-radius: 8px; padding: 10px 8px; color: %(text)s; }
-    QListWidget#sidebar::item:hover:enabled { background: %(hover)s; }
-    QListWidget#sidebar::item:selected { background: %(selected)s; }
+    QListWidget#sidebar::item { border-radius: 8px; padding: 9px 10px; color: %(muted)s; font-weight: 500; }
+    QListWidget#sidebar::item:hover:enabled { background: %(hover)s; color: %(text)s; }
+    QListWidget#sidebar::item:selected {
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %(selected)s, stop:1 %(selected_end)s);
+        border-left: 3px solid %(accent)s; color: %(text)s; font-weight: 700; }
     QListWidget#sidebar::item:disabled { color: %(disabled)s; }
     QProgressBar { background: %(field)s; border: 1px solid %(border)s; border-radius: 8px; text-align: center;
                    min-height: 18px; }
-    QProgressBar::chunk { background: %(accent)s; border-radius: 7px; }
+    QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %(accent)s, stop:1 %(accent2)s);
+                          border-radius: 7px; }
     QProgressBar#activity { min-height: 4px; max-height: 4px; border: none; border-radius: 2px; }
     QProgressBar#activity::chunk { border-radius: 2px; }
     QFrame[frameShape="4"] { background: %(border)s; border: none; max-height: 1px; }
-    QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }
-    QScrollBar:horizontal { background: transparent; height: 12px; margin: 2px; }
+    QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+    QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
     QScrollBar::handle { background: %(scroll)s; border-radius: 4px; }
     QScrollBar::handle:vertical { min-height: 32px; }
     QScrollBar::handle:horizontal { min-width: 32px; }
-    QScrollBar::handle:hover { background: %(outline)s; }
+    QScrollBar::handle:hover { background: %(accent)s; }
     QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
     QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
     QScrollArea { border: none; background: transparent; }
     QScrollArea > QWidget > QWidget { background: transparent; }
-    QToolTip { border: 1px solid %(border)s; padding: 4px; }
+    QToolTip { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; padding: 5px 8px; border-radius: 6px; }
     """ % c

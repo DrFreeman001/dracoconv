@@ -8,7 +8,7 @@ from time import monotonic
 from PySide6.QtCore import QEvent, QFileInfo, QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
 from PySide6.QtWidgets import (
-    QLabel,
+    QFrame, QLabel,
     QApplication, QFileIconProvider, QHBoxLayout, QListWidget, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QStyle,
     QSystemTrayIcon, QVBoxLayout, QWidget,
 )
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from ..config import load_prefs, save_prefs
 from .taskbar import ERROR, NO_PROGRESS, NORMAL, PAUSED, TaskbarProgress
 from .summary_bar import SummaryBar
-from .theme import THEMES, apply_theme, badge, pad_spin_boxes, status_color
+from .theme import THEMES, apply_theme, badge, brand_pixmap, is_dark, pad_spin_boxes, status_color
 from ..i18n import format_size, get_language, set_language, tr
 from .pages.convert import ConvertPage
 from .pages.journal import JournalPage
@@ -69,10 +69,38 @@ class MainWindow(QMainWindow):
 
         self.steps = QListWidget()
         self.steps.setObjectName("sidebar")
-        self.steps.setFixedWidth(220)
         self.steps.setIconSize(QSize(22, 22))
         self.steps.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.steps.setSpacing(2)
+        self.steps.setSpacing(3)
+
+        # Panneau latéral unifié PolyVault 3D (emblème hexagonal + étapes)
+        self.sidebar_panel = QFrame()
+        self.sidebar_panel.setObjectName("sidebarPanel")
+        self.sidebar_panel.setFixedWidth(232)
+        self._brand_icon = QLabel()
+        self._brand_icon.setPixmap(brand_pixmap(26))
+        self._brand_title = QLabel("DracoConv")
+        self._brand_title.setObjectName("brandTitle")
+        self._brand_sub = QLabel("PolyVault Studio")
+        self._brand_sub.setObjectName("brandSub")
+        brand_text = QVBoxLayout()
+        brand_text.setSpacing(0)
+        brand_text.addWidget(self._brand_title)
+        brand_text.addWidget(self._brand_sub)
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(10, 10, 10, 8)
+        brand_row.setSpacing(9)
+        brand_row.addWidget(self._brand_icon)
+        brand_row.addLayout(brand_text, 1)
+        brand_div = QFrame()
+        brand_div.setFrameShape(QFrame.Shape.HLine)
+        sidebar_layout = QVBoxLayout(self.sidebar_panel)
+        sidebar_layout.setContentsMargins(6, 4, 6, 8)
+        sidebar_layout.setSpacing(6)
+        sidebar_layout.addLayout(brand_row)
+        sidebar_layout.addWidget(brand_div)
+        sidebar_layout.addWidget(self.steps, 1)
+
         self.pages = QStackedWidget()
         for page in (self.source_page, self.settings_page, self.projection_page, self.convert_page,
                      self.journal_page):
@@ -96,7 +124,7 @@ class MainWindow(QMainWindow):
         central = QWidget()
         body = QHBoxLayout()
         body.setSpacing(12)
-        body.addWidget(self.steps)
+        body.addWidget(self.sidebar_panel)
         body.addLayout(right, 1)
         whole = QVBoxLayout(central)
         whole.setContentsMargins(12, 8, 12, 12)
@@ -167,6 +195,9 @@ class MainWindow(QMainWindow):
         self.projection_page.sampled.connect(lambda _projection: self._refresh_overview())
         self.convert_page.plan_changed.connect(self._refresh_overview)
         self.summary_bar.convert_requested.connect(self._convert_now)
+        self.summary_bar.theme_toggle_requested.connect(lambda: self.set_theme("light" if is_dark() else "dark"))
+        self.summary_bar.language_toggle_requested.connect(
+            lambda: self.set_language("en" if get_language() == "fr" else "fr"))
         self.source_page.scanned.connect(self._inventory_changed)
         self.source_page.invalidated.connect(self._inventory_dropped)
         self.source_page.direction_changed.connect(self._direction_changed)
@@ -530,6 +561,7 @@ class MainWindow(QMainWindow):
     def _refresh_theme_details(self) -> None:
         warning = status_color("action").name()
         self.convert_page.warning_label.setStyleSheet(f"color: {warning}; font-weight: 600;")
+        self._brand_icon.setPixmap(brand_pixmap(26))
         self._refresh_overview()
         self.projection_page._draw_chart()
 
