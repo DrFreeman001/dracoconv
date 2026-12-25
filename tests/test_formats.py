@@ -37,7 +37,7 @@ def test_3mf_merges_objects(tmp_path, cube):
 
 
 def test_3mf_is_lossy_kind():
-    assert LOSSY_KINDS == {FileKind.THREEMF}
+    assert LOSSY_KINDS == {FileKind.THREEMF, FileKind.STEP, FileKind.IGES}
 
 
 def test_load_from_bytes(sphere):

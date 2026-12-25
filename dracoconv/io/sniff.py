@@ -12,6 +12,8 @@ class FileKind(str, Enum):
     OBJ = "obj"
     PLY = "ply"
     THREEMF = "3mf"
+    STEP = "step"
+    IGES = "iges"
     ZIP = "zip"
     DRC = "drc"
     COMPILER_OBJ = "compiler_obj"
@@ -24,12 +26,16 @@ _BY_EXTENSION = {
     ".obj": FileKind.OBJ,
     ".ply": FileKind.PLY,
     ".3mf": FileKind.THREEMF,
+    ".step": FileKind.STEP,
+    ".stp": FileKind.STEP,
+    ".iges": FileKind.IGES,
+    ".igs": FileKind.IGES,
     ".zip": FileKind.ZIP,
     ".drc": FileKind.DRC,
 }
 
 #: Types qui contiennent un modèle convertible vers Draco.
-MODEL_KINDS = frozenset({FileKind.STL, FileKind.OBJ, FileKind.PLY, FileKind.THREEMF})
+MODEL_KINDS = frozenset({FileKind.STL, FileKind.OBJ, FileKind.PLY, FileKind.THREEMF, FileKind.STEP, FileKind.IGES})
 SNIFF_BYTES = 96
 
 

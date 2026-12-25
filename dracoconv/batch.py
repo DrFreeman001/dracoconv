@@ -27,7 +27,7 @@ from .scan import Inventory
 from .settings import EncodeSettings
 
 #: Types dont l'original n'est jamais remplacé : la conversion y perd des données.
-NEVER_REPLACED = {FileKind.THREEMF, FileKind.ZIP}
+NEVER_REPLACED = {FileKind.THREEMF, FileKind.STEP, FileKind.IGES, FileKind.ZIP}
 _MTIME_TOLERANCE_S = 0.001
 # Mémoire estimée d'une conversion : une base par processus, plus un multiple de la taille du fichier
 # (lecture, fusion des sommets, encodage, relecture de vérification).
@@ -38,7 +38,7 @@ _DRIVE_FIXED = 3
 _MAX_RECYCLE_PATH = 260  # MAX_PATH de Windows, caractère de fin compris
 _MAX_POOL_RESTARTS = 3
 _SAME_MTIME_S = 2.0  # certains systèmes de fichiers arrondissent les dates à 2 secondes
-_STRIPPED_SUFFIXES = {".stl", ".obj", ".ply", ".3mf", ".drc"}
+_STRIPPED_SUFFIXES = {".stl", ".obj", ".ply", ".3mf", ".step", ".stp", ".iges", ".igs", ".drc"}
 
 
 @dataclass

@@ -45,12 +45,14 @@ fr.MenuEncode=Convertir en .drc avec dracoconv
 fr.MenuDecode=Convertir depuis .drc avec dracoconv
 fr.MenuFolder=Convertir avec dracoconv
 fr.MenuSlicer=Ouvrir dans le trancheur
+fr.MenuPolyVault=Ouvrir dans PolyVault 3D
 fr.ContextMenu=Ajouter « Convertir avec dracoconv » au clic droit de l'Explorateur
 en.CommandLine=dracoconv (command line)
 en.MenuEncode=Convert to .drc with dracoconv
 en.MenuDecode=Convert from .drc with dracoconv
 en.MenuFolder=Convert with dracoconv
 en.MenuSlicer=Open in slicer
+en.MenuPolyVault=Open in PolyVault 3D
 en.ContextMenu=Add "Convert with dracoconv" to the Explorer right-click menu
 
 [Tasks]
@@ -90,6 +92,14 @@ Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.3mf\shell\dracoconv
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.3mf\shell\dracoconv.encode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\dracoconv-gui.exe"; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.3mf\shell\dracoconv.encode"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.3mf\shell\dracoconv.encode\command"; ValueType: string; ValueName: ""; ValueData: """{app}\dracoconv-gui.exe"" --encode ""%1"""; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.step\shell\dracoconv.encode"; ValueType: string; ValueName: ""; ValueData: "{cm:MenuEncode}"; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.step\shell\dracoconv.encode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\dracoconv-gui.exe"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.step\shell\dracoconv.encode"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.step\shell\dracoconv.encode\command"; ValueType: string; ValueName: ""; ValueData: """{app}\dracoconv-gui.exe"" --encode ""%1"""; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.stp\shell\dracoconv.encode"; ValueType: string; ValueName: ""; ValueData: "{cm:MenuEncode}"; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.stp\shell\dracoconv.encode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\dracoconv-gui.exe"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.stp\shell\dracoconv.encode"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.stp\shell\dracoconv.encode\command"; ValueType: string; ValueName: ""; ValueData: """{app}\dracoconv-gui.exe"" --encode ""%1"""; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.drc\shell\dracoconv.decode"; ValueType: string; ValueName: ""; ValueData: "{cm:MenuDecode}"; Tasks: contextmenu; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.drc\shell\dracoconv.decode"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\dracoconv-gui.exe"; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.drc\shell\dracoconv.decode"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu

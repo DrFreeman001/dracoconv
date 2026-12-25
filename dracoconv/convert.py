@@ -25,10 +25,11 @@ from .settings import EncodeSettings
 State = Literal["done", "skipped", "failed"]
 #: Raisons qui écartent un fichier sans que ce soit une erreur.
 SKIP_REASONS = {
-    "empty", "compiler_obj", "gcode_3mf", "unsupported_3mf", "no_gain", "encrypted_zip", "zip_without_models",
+    "empty", "compiler_obj", "gcode_3mf", "unsupported_3mf", "cad_engine_unavailable",
+    "no_gain", "encrypted_zip", "zip_without_models",
 }
 _SOURCE_KINDS = {FileKind.OBJ, FileKind.PLY}
-_MODEL_SUFFIXES = {".stl", ".obj", ".ply", ".3mf"}
+_MODEL_SUFFIXES = {".stl", ".obj", ".ply", ".3mf", ".step", ".stp", ".iges", ".igs"}
 _OBJ_MATERIALS = re.compile(rb"^(mtllib|usemtl)\s", re.MULTILINE)
 _ERROR_DISK_FULL_WINDOWS = 112
 _ERROR_SHARING_VIOLATION = 32
