@@ -480,5 +480,12 @@
   "gui.status.running": "Running",
   "gui.status.error": "Failures to review",
   "gui.status.idle": "Nothing to report",
-  "gui.status.locked": "Add files in step 1 first"
+  "gui.status.locked": "Add files in step 1 first",
+  "gui.polyvault.title": "PolyVault 3D Companion",
+  "gui.polyvault.open": "Open PolyVault 3D",
+  "gui.polyvault.status.running": "Studio live",
+  "gui.polyvault.status.installed": "Installed",
+  "gui.polyvault.status.missing": "Not detected",
+  "gui.polyvault.not_found": "PolyVault 3D was not found on this PC.",
+  "gui.journal.open_polyvault": "Open in PolyVault 3D"
 }

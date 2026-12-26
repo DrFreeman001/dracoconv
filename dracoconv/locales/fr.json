@@ -480,5 +480,12 @@
   "gui.status.running": "En cours",
   "gui.status.error": "Des échecs à regarder",
   "gui.status.idle": "Rien à signaler",
-  "gui.status.locked": "Ajoutez d'abord des fichiers à l'étape 1"
+  "gui.status.locked": "Ajoutez d'abord des fichiers à l'étape 1",
+  "gui.polyvault.title": "Compagnon PolyVault 3D",
+  "gui.polyvault.open": "Ouvrir PolyVault 3D",
+  "gui.polyvault.status.running": "Studio actif",
+  "gui.polyvault.status.installed": "Installé",
+  "gui.polyvault.status.missing": "Non détecté",
+  "gui.polyvault.not_found": "PolyVault 3D introuvable sur ce poste.",
+  "gui.journal.open_polyvault": "Ouvrir dans PolyVault 3D"
 }

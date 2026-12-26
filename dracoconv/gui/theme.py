@@ -150,6 +150,17 @@ def _stylesheet(dark: bool) -> str:
         'scroll': '#334155' if dark else '#cbd5e1',
         'accent_off': '#1e293b' if dark else '#cbd5e1',
         'field': '#0b0e16' if dark else '#f8fafc',
+        'pv_card_start': '#0b0e16' if dark else '#f8fafc',
+        'pv_card_end': '#161d2e' if dark else '#eef2ff',
+        'pv_card_border': 'rgba(56, 189, 248, 0.35)' if dark else 'rgba(2, 132, 199, 0.30)',
+        'pv_btn_start': 'rgba(56, 189, 248, 0.22)' if dark else 'rgba(2, 132, 199, 0.14)',
+        'pv_btn_end': 'rgba(99, 102, 241, 0.24)' if dark else 'rgba(79, 70, 229, 0.14)',
+        'pv_btn_hover_start': 'rgba(56, 189, 248, 0.34)' if dark else 'rgba(2, 132, 199, 0.24)',
+        'pv_btn_hover_end': 'rgba(99, 102, 241, 0.36)' if dark else 'rgba(79, 70, 229, 0.24)',
+        'pv_live_bg': 'rgba(16, 185, 129, 0.18)' if dark else 'rgba(5, 150, 105, 0.14)',
+        'pv_live_border': 'rgba(16, 185, 129, 0.45)' if dark else 'rgba(5, 150, 105, 0.35)',
+        'pv_inst_bg': 'rgba(56, 189, 248, 0.16)' if dark else 'rgba(2, 132, 199, 0.12)',
+        'pv_inst_border': 'rgba(56, 189, 248, 0.40)' if dark else 'rgba(2, 132, 199, 0.32)',
     }
     return """
     QMenuBar { background: %(surface)s; border-bottom: 1px solid %(border)s; padding: 2px 6px; }
@@ -163,6 +174,22 @@ def _stylesheet(dark: bool) -> str:
     QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 6px;
                        padding: 0 4px 4px 4px; color: %(text)s; }
     QFrame#sidebarPanel { background: %(surface)s; border: 1px solid %(border)s; border-radius: 12px; }
+    QFrame#polyvaultCard {
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %(pv_card_start)s, stop:1 %(pv_card_end)s);
+        border: 1px solid %(pv_card_border)s; border-radius: 10px; }
+    QLabel#polyvaultTitle { font-size: 8.5pt; font-weight: 700; color: %(text)s; }
+    QLabel#polyvaultBadge {
+        border-radius: 9px; padding: 2px 8px; font-size: 7.5pt; font-weight: 700;
+        background: %(field)s; color: %(muted)s; border: 1px solid %(border)s; }
+    QLabel#polyvaultBadge[state="running"] {
+        background: %(pv_live_bg)s; color: %(success)s; border: 1px solid %(pv_live_border)s; }
+    QLabel#polyvaultBadge[state="installed"] {
+        background: %(pv_inst_bg)s; color: %(accent)s; border: 1px solid %(pv_inst_border)s; }
+    QPushButton#polyvaultOpenBtn {
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %(pv_btn_start)s, stop:1 %(pv_btn_end)s);
+        border: 1px solid %(accent)s; border-radius: 8px; padding: 6px 10px; font-weight: 700; color: %(text)s; }
+    QPushButton#polyvaultOpenBtn:hover {
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %(pv_btn_hover_start)s, stop:1 %(pv_btn_hover_end)s); }
     QFrame#summaryBar { background: %(surface)s; border: 1px solid %(border)s; border-radius: 12px; }
     QLabel#brandTitle { font-size: 11.5pt; font-weight: 700; color: %(text)s; }
     QLabel#brandSub { color: %(muted)s; font-size: 8pt; font-weight: 600; }

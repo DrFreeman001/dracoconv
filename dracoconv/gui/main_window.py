@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import load_prefs, save_prefs
+from ..polyvault_bridge import find_polyvault_entrypoint, open_in_polyvault, probe_polyvault_status
 from .taskbar import ERROR, NO_PROGRESS, NORMAL, PAUSED, TaskbarProgress
 from .summary_bar import SummaryBar
 from .theme import THEMES, apply_theme, badge, brand_pixmap, is_dark, pad_spin_boxes, status_color
@@ -39,6 +40,20 @@ class _UpdateNotice(QObject):
             version = updates.newer_version()
             if version:
                 self.found.emit(version)
+
+        threading.Thread(target=run, daemon=True).start()
+
+
+class _PolyVaultProbe(QObject):
+    """Vérifie en arrière-plan si PolyVault 3D Studio est installé et actif."""
+
+    probed = Signal(dict)
+
+    def start(self) -> None:
+        import threading
+
+        def run() -> None:
+            self.probed.emit(probe_polyvault_status())
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -100,6 +115,39 @@ class MainWindow(QMainWindow):
         sidebar_layout.addLayout(brand_row)
         sidebar_layout.addWidget(brand_div)
         sidebar_layout.addWidget(self.steps, 1)
+
+        # Compagnon PolyVault 3D Studio (statut live + ouverture en 1 clic)
+        self.polyvault_card = QFrame()
+        self.polyvault_card.setObjectName("polyvaultCard")
+        self.polyvault_title = QLabel()
+        self.polyvault_title.setObjectName("polyvaultTitle")
+        self.polyvault_badge = QLabel()
+        self.polyvault_badge.setObjectName("polyvaultBadge")
+        self.polyvault_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.polyvault_open_button = QPushButton()
+        self.polyvault_open_button.setObjectName("polyvaultOpenBtn")
+        self.polyvault_open_button.clicked.connect(self._open_polyvault)
+        pv_header = QHBoxLayout()
+        pv_header.setContentsMargins(0, 0, 0, 0)
+        pv_header.setSpacing(6)
+        pv_header.addWidget(self.polyvault_title, 1)
+        pv_header.addWidget(self.polyvault_badge)
+        pv_layout = QVBoxLayout(self.polyvault_card)
+        pv_layout.setContentsMargins(10, 9, 10, 9)
+        pv_layout.setSpacing(7)
+        pv_layout.addLayout(pv_header)
+        pv_layout.addWidget(self.polyvault_open_button)
+        sidebar_layout.addWidget(self.polyvault_card)
+
+        entry = find_polyvault_entrypoint()
+        self._polyvault_status: dict[str, object] = {
+            "installed": entry is not None,
+            "running": False,
+            "entrypoint": str(entry) if entry is not None else None,
+        }
+        self._polyvault_probe = _PolyVaultProbe(self)
+        self._polyvault_probe.probed.connect(self._apply_polyvault_status)
+        self._polyvault_probe.start()
 
         self.pages = QStackedWidget()
         for page in (self.source_page, self.settings_page, self.projection_page, self.convert_page,
@@ -580,6 +628,21 @@ class MainWindow(QMainWindow):
         label.setText(f'<a href="{updates.RELEASES}">' + tr("gui.update.available", version=version) + "</a>")
         self.statusBar().addPermanentWidget(label)
 
+    def _apply_polyvault_status(self, status: dict) -> None:
+        self._polyvault_status = dict(status)
+        state = "running" if status.get("running") else ("installed" if status.get("installed") else "missing")
+        self.polyvault_badge.setProperty("state", state)
+        self.polyvault_badge.setText(tr(f"gui.polyvault.status.{state}"))
+        style = self.polyvault_badge.style()
+        style.unpolish(self.polyvault_badge)
+        style.polish(self.polyvault_badge)
+
+    def _open_polyvault(self) -> dict[str, object]:
+        result = open_in_polyvault(list(self.state.roots))
+        if not result.get("ok"):
+            self.statusBar().showMessage(tr("gui.polyvault.not_found"), 5000)
+        return result
+
     def retranslate(self) -> None:
         self.setWindowTitle(tr("gui.title"))
         self.help_menu.setTitle(tr("gui.menu.help"))
@@ -595,6 +658,9 @@ class MainWindow(QMainWindow):
         self.language_menu.setTitle(tr("gui.menu.language"))
         for row, step in enumerate(_STEPS):
             self.steps.item(row).setText(tr(f"gui.step.{step}"))
+        self.polyvault_title.setText(tr("gui.polyvault.title"))
+        self.polyvault_open_button.setText(tr("gui.polyvault.open"))
+        self._apply_polyvault_status(self._polyvault_status)
         self.previous_button.setText(tr("gui.nav.previous"))
         self.next_button.setText(tr("gui.nav.next"))
         for page in (self.source_page, self.settings_page, self.projection_page, self.convert_page,

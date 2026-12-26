@@ -1,5 +1,6 @@
 """Fixtures et aides de test, écrites indépendamment du code testé."""
 import os
+import site
 import struct
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ import numpy as np
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("PYTHONUSERBASE", site.getuserbase())
 os.environ["DRACOCONV_NO_UPDATE_CHECK"] = "1"  # aucun accès réseau pendant les tests
 sys.path.insert(0, str(Path(__file__).parent))
 

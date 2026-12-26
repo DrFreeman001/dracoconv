@@ -103,7 +103,9 @@ Cinq étapes :
 2. **Réglages** — chaque paramètre affiche une phrase d'explication, une infobulle, son effet concret sur vos modèles, et une aide détaillée dans le panneau de droite. Vos réglages s'enregistrent comme profils, à renommer ou supprimer. La commande équivalente reprend le sens, les filtres et les options de conversion.
 3. **Gain et qualité** — projection instantanée, puis affinée sur un échantillon réellement encodé, avec marge d'erreur ; écart théorique et mesuré ; courbe taille / écart selon le nombre de bits.
 4. **Conversion** — sort des originaux (garder, miroir, remplacer), plan détaillé, lancement, arrêt.
-5. **Journal** — résultat fichier par fichier, pour le dernier lot ou un lot précédent ; export CSV, relance des échecs, double-clic pour montrer un fichier dans l'Explorateur.
+5. **Journal** — résultat fichier par fichier, pour le dernier lot ou un lot précédent ; export CSV, relance des échecs, ouverture en 1 clic dans **PolyVault 3D Studio**, double-clic pour montrer un fichier dans l'Explorateur.
+
+**Compagnon PolyVault 3D Studio** : une carte en bas du panneau latéral affiche l'état en direct de PolyVault 3D (installé / Studio actif) et permet d'ouvrir votre bibliothèque ou le fichier `.drc` converti en un clic depuis le Journal.
 
 **Clic droit dans l'Explorateur** (avec l'installateur, option cochée par défaut) : « Convertir en .drc avec dracoconv » sur les STL, OBJ, PLY et 3MF, « Convertir depuis .drc » sur les `.drc`, « Convertir avec dracoconv » sur un dossier. Sous Windows 11, ces entrées sont dans « Afficher plus d'options ». Une sélection de plusieurs fichiers ouvre une seule fenêtre, déjà analysée ; rien n'est converti avant votre confirmation. En ligne de commande : `dracoconv-gui [--encode|--decode] chemins...`.
 

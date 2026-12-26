@@ -116,6 +116,8 @@ def test_step_iges_ratios_monotonic() -> None:
 
 
 def test_polyvault_bridge_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
     fake_pv = tmp_path / "polyvault.py"
     fake_pv.write_text("# stub\n", encoding="utf-8")
     monkeypatch.setenv("POLYVAULT3D_HOME", str(tmp_path))
@@ -123,4 +125,125 @@ def test_polyvault_bridge_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     part.write_bytes(b"ISO-10303-21;")
     res = open_in_polyvault([part], dry_run=True)
     assert res["ok"] is True and res["mode"] == "cli"
-    assert "--open-path" in res["command"]
+    assert res["command"] == [sys.executable, str(fake_pv), "--open-path", str(part.resolve())]
+
+
+def test_polyvault_bridge_exe_discovery_and_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    from dracoconv.polyvault_bridge import find_polyvault_entrypoint
+
+    monkeypatch.delenv("POLYVAULT3D_HOME", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    part = tmp_path / "model.drc"
+    part.write_bytes(b"DRACO")
+
+    # Standard installed PolyVault3D.exe
+    exe = tmp_path / "Programs" / "PolyVault3D" / "PolyVault3D.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"MZ")
+    assert find_polyvault_entrypoint() == exe
+    res = open_in_polyvault([part], dry_run=True)
+    assert res["ok"] is True and res["mode"] == "cli"
+    assert res["command"] == [str(exe), "--open-path", str(part.resolve())]
+    assert res["command"][0] != sys.executable
+
+    # No path opens Studio directly without --open-path
+    res_no_path = open_in_polyvault([], dry_run=True)
+    assert res_no_path["ok"] is True and res_no_path["command"] == [str(exe)]
+
+    # Radiology fallback when standard PolyVault3D.exe is absent
+    exe.unlink()
+    rad_exe = tmp_path / "Programs" / "PolyVault3D-Radiology" / "PolyVault3D.exe"
+    rad_exe.parent.mkdir(parents=True)
+    rad_exe.write_bytes(b"MZ")
+    assert find_polyvault_entrypoint() == rad_exe
+    res_rad = open_in_polyvault([part], dry_run=True)
+    assert res_rad["ok"] is True and res_rad["command"] == [str(rad_exe), "--open-path", str(part.resolve())]
+
+
+def test_probe_polyvault_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dracoconv import polyvault_bridge as pv
+
+    exe = tmp_path / "Programs" / "PolyVault3D" / "PolyVault3D.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"MZ")
+    monkeypatch.delenv("POLYVAULT3D_HOME", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(pv, "is_polyvault_running", lambda base_url="http://127.0.0.1:8765", *, timeout=0.5: True)
+
+    status = pv.probe_polyvault_status()
+    assert status == {"installed": True, "running": True, "entrypoint": str(exe)}
+
+    monkeypatch.setattr(pv, "find_polyvault_entrypoint", lambda: None)
+    monkeypatch.setattr(pv, "is_polyvault_running", lambda base_url="http://127.0.0.1:8765", *, timeout=0.5: False)
+    status_missing = pv.probe_polyvault_status()
+    assert status_missing == {"installed": False, "running": False, "entrypoint": None}
+
+
+def test_gui_polyvault_companion_and_journal_action(qtbot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PySide6.QtWidgets import QTableWidgetItem
+    from dracoconv.gui.main_window import MainWindow
+    from dracoconv.i18n import set_language, tr
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
+    set_language("fr")
+
+    calls: list[list[Path]] = []
+    monkeypatch.setattr(
+        "dracoconv.gui.main_window.probe_polyvault_status",
+        lambda: {"installed": True, "running": True, "entrypoint": "C:/PolyVault3D.exe"},
+    )
+    monkeypatch.setattr(
+        "dracoconv.gui.main_window.open_in_polyvault",
+        lambda paths=None, *, dry_run=False: (calls.append(list(paths or [])), {"ok": True, "mode": "cli"})[1],
+    )
+    monkeypatch.setattr(
+        "dracoconv.gui.pages.journal.open_in_polyvault",
+        lambda paths=None, *, dry_run=False: (calls.append(list(paths or [])), {"ok": True, "mode": "cli"})[1],
+    )
+
+    w = MainWindow()
+    qtbot.addWidget(w)
+
+    # Sidebar companion card & live badge
+    assert w.polyvault_card.parent() is w.sidebar_panel
+    assert w.polyvault_open_button.text() == tr("gui.polyvault.open")
+    w._apply_polyvault_status({"installed": True, "running": True, "entrypoint": "C:/PolyVault3D.exe"})
+    assert w.polyvault_badge.property("state") == "running"
+    assert w.polyvault_badge.text() == tr("gui.polyvault.status.running")
+
+    w.set_language("en")
+    assert w.polyvault_open_button.text() == "Open PolyVault 3D"
+    assert w.journal_page.open_polyvault_button.text() == "Open in PolyVault 3D"
+    assert w.polyvault_badge.text() == "Studio live"
+    w.set_language("fr")
+
+    w.polyvault_open_button.click()
+    assert len(calls) == 1
+
+    # Journal 1-click open: batch folder when no row selected, exact .drc when row selected
+    out_dir = tmp_path / "converted"
+    out_dir.mkdir()
+    drc1 = out_dir / "part1.drc"
+    drc2 = out_dir / "part2.drc"
+    drc1.write_bytes(b"DRACO1")
+    drc2.write_bytes(b"DRACO2")
+
+    jp = w.journal_page
+    jp.table.setRowCount(2)
+    jp.table.setItem(0, 0, QTableWidgetItem(str(out_dir / "part1.stl")))
+    jp.table.setItem(0, 1, QTableWidgetItem(str(drc1)))
+    jp.table.setItem(1, 0, QTableWidgetItem(str(out_dir / "part2.stl")))
+    jp.table.setItem(1, 1, QTableWidgetItem(str(drc2)))
+    jp.open_polyvault_button.setEnabled(True)
+
+    jp.table.clearSelection()
+    assert jp.selected_polyvault_target() == out_dir
+    jp.open_polyvault_button.click()
+    assert calls[-1] == [out_dir]
+
+    jp.table.selectRow(1)
+    assert jp.selected_polyvault_target() == drc2
+    jp.open_polyvault_button.click()
+    assert calls[-1] == [drc2]

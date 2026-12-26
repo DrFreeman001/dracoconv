@@ -103,7 +103,9 @@ Five steps:
 2. **Settings** — each setting shows a sentence of explanation, a tooltip, its concrete effect on your models, and detailed help in the right-hand panel. Your settings can be saved as profiles, then renamed or deleted. The equivalent command includes the direction, filters and conversion options.
 3. **Savings and quality** — instant projection, then refined on a sample that is actually encoded, with a margin of error; theoretical and measured deviation; size / deviation curve by number of bits.
 4. **Convert** — what happens to originals (keep, mirror, replace), detailed plan, start, stop.
-5. **Log** — result file by file, for the last batch or an earlier one; CSV export, retry of failed files, double-click to show a file in Explorer.
+5. **Log** — result file by file, for the last batch or an earlier one; CSV export, retry of failed files, 1-click open in **PolyVault 3D Studio**, double-click to show a file in Explorer.
+
+**PolyVault 3D Studio companion**: a card at the bottom of the left sidebar shows live PolyVault 3D status (installed / Studio live) and lets you open your library or a converted `.drc` file in one click straight from the Log.
 
 **Right-click in Explorer** (with the installer, option checked by default): "Convert to .drc with dracoconv" on STL, OBJ, PLY and 3MF files, "Convert from .drc" on `.drc` files, "Convert with dracoconv" on a folder. On Windows 11 these are under "Show more options". Selecting several files opens a single window, already scanned; nothing is converted until you confirm. From the command line: `dracoconv-gui [--encode|--decode] paths...`.
 
