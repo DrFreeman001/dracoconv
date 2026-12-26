@@ -71,7 +71,7 @@ Pour un dossier utilisable sur un PC sans Python (fenêtre `dracoconv-gui.exe` e
 pwsh tools/build_exe.ps1
 ```
 
-Le résultat est dans `dist/dracoconv` ; copiez le dossier entier. Pour en faire un installateur (Inno Setup 6 nécessaire) :
+Le résultat est dans `dist/dracoconv` ; copiez le dossier entier. Pour inclure le support CAO natif `.step`/`.iges` (OpenCASCADE) dans l'installation ou le build autonome, installez l'extra optionnel `pip install -e ".[cad]"` avant de lancer `tools/build_exe.ps1`. Pour en faire un installateur (Inno Setup 6 nécessaire) :
 
 ```bash
 pwsh tools/build_installer.ps1

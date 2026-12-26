@@ -35,6 +35,7 @@ Issues = "https://github.com/DrFreeman001/dracoconv/issues"
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-qt", "cmake", "pyinstaller"]
+cad = ["cadquery-ocp-novtk>=7.7"]
 
 [project.scripts]
 dracoconv = "dracoconv.cli:main"

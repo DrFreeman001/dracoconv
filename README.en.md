@@ -71,7 +71,7 @@ To get a folder that runs on a PC without Python (window `dracoconv-gui.exe` and
 pwsh tools/build_exe.ps1
 ```
 
-The result is in `dist/dracoconv`; copy the whole folder. To turn it into an installer (Inno Setup 6 required):
+The result is in `dist/dracoconv`; copy the whole folder. To bundle native OpenCASCADE `.step`/`.iges` CAD support in your environment or standalone build, install the optional extra `pip install -e ".[cad]"` before running `tools/build_exe.ps1`. To turn it into an installer (Inno Setup 6 required):
 
 ```bash
 pwsh tools/build_installer.ps1
