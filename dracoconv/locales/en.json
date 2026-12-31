@@ -487,5 +487,8 @@
   "gui.polyvault.status.installed": "Installed",
   "gui.polyvault.status.missing": "Not detected",
   "gui.polyvault.not_found": "PolyVault 3D was not found on this PC.",
-  "gui.journal.open_polyvault": "Open in PolyVault 3D"
+  "gui.journal.open_polyvault": "Open in PolyVault 3D",
+  "reason.cloud_offline": "offline cloud file",
+  "cli.opt.include_zips": "Also check exact copies inside ZIP archives (via CRC-32, without extraction).",
+  "gui.dupes.include_zips": "Include ZIP archives (exact copies, no extraction)"
 }

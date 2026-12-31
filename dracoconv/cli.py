@@ -135,6 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_scan_options(p)
     p.add_argument("--workers", type=int, help=tr("cli.opt.workers"))
     p.add_argument("--csv", type=Path, help=tr("cli.opt.duplicates_csv"))
+    p.add_argument("--include-zips", action="store_true", help=tr("cli.opt.include_zips"))
 
     p = commands.add_parser("profiles", help=tr("cli.cmd.profiles"), description=tr("cli.cmd.profiles"))
     action = p.add_mutually_exclusive_group()
@@ -471,7 +472,7 @@ def cmd_duplicates(args) -> int:
         if not args.json and sys.stderr.isatty():
             print(f"\r{tr('cli.duplicates.progress', done=done, total=total)}", end="", file=sys.stderr, flush=True)
 
-    report = find_duplicates(inv.entries, workers=workers, on_progress=progress)
+    report = find_duplicates(inv.entries, workers=workers, on_progress=progress, include_zips=bool(args.include_zips))
     if not args.json and sys.stderr.isatty():
         print(file=sys.stderr)
     if args.csv:

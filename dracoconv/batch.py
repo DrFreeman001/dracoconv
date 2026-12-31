@@ -25,6 +25,7 @@ from .io import MODEL_KINDS, FileKind
 from .io.paths import long_path
 from .scan import Inventory
 from .settings import EncodeSettings
+from .storage import detect_storage_tier, safe_disk_usage
 
 #: Types dont l'original n'est jamais remplacé : la conversion y perd des données.
 NEVER_REPLACED = {FileKind.THREEMF, FileKind.STEP, FileKind.IGES, FileKind.ZIP}
@@ -53,9 +54,12 @@ class BatchOptions:
     prefer_engine: str | None = None
     skip_if_no_gain: bool = True
 
-    def resolved_workers(self) -> int:
-        """Par défaut, un processus par cœur physique (la moitié des cœurs logiques)."""
-        return self.workers if self.workers else max(1, (os.cpu_count() or 2) // 2)
+    def resolved_workers(self, *, nas: bool = False) -> int:
+        """Par défaut, un processus par cœur physique (la moitié des cœurs logiques), plafonné à 4 sur NAS."""
+        if self.workers:
+            return self.workers
+        default = max(1, (os.cpu_count() or 2) // 2)
+        return min(default, 4) if nas else default
 
 
 @dataclass
@@ -71,11 +75,14 @@ class PlanItem:
 
 
 def check_free_space(dest: Path, needed_bytes: int) -> bool:
-    """Vrai si le volume de ``dest`` a au moins ``needed_bytes`` de libre."""
+    """Vrai si le volume de ``dest`` a au moins ``needed_bytes`` de libre (délai borné sur NAS)."""
     folder = Path(dest)
     while not folder.exists() and folder.parent != folder:
         folder = folder.parent
-    return shutil.disk_usage(folder).free >= needed_bytes
+    usage = safe_disk_usage(folder, timeout_s=0.4)
+    if usage is None:
+        return True
+    return usage[2] >= needed_bytes
 
 
 def _mirror_folder(src: Path, roots: list[Path], mirror_dir: Path) -> Path:
@@ -107,7 +114,13 @@ def _plain_stem(src: Path, kind: FileKind, tag: str) -> str:
 
 
 def _already_converted(
-    src: Path, mtime: float, kind: FileKind, tag: str, folder: Path, owns_stem: bool = True
+    src: Path,
+    mtime: float,
+    kind: FileKind,
+    tag: str,
+    folder: Path,
+    owns_stem: bool = True,
+    known_files: dict[str, float] | None = None,
 ) -> Path | None:
     """Fichier déjà produit pour cette source lors d'un passage précédent, s'il existe.
 
@@ -128,12 +141,35 @@ def _already_converted(
         names = [f"{stem}.{tag}"] if owns_stem else []
     for name in names:
         candidate = folder / name
+        if candidate == src:
+            continue
+        if known_files is not None:
+            cand_mtime = known_files.get(name.lower())
+            if cand_mtime is not None and abs(cand_mtime - mtime) <= _SAME_MTIME_S:
+                return candidate
+            continue
         try:
-            if abs(os.stat(long_path(candidate)).st_mtime - mtime) <= _SAME_MTIME_S and candidate != src:
+            if abs(os.stat(long_path(candidate)).st_mtime - mtime) <= _SAME_MTIME_S:
                 return candidate
         except OSError:
             continue
     return None
+
+
+def _scan_dest_folder(folder: Path) -> dict[str, float]:
+    """Liste une seule fois les fichiers d'un dossier destination (scandir groupé)."""
+    listing: dict[str, float] = {}
+    try:
+        with os.scandir(long_path(folder)) as it:
+            for item in it:
+                try:
+                    if item.is_file(follow_symlinks=False):
+                        listing[item.name.lower()] = item.stat(follow_symlinks=False).st_mtime
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return listing
 
 
 def build_plan(inv: Inventory, roots: list[Path], settings: EncodeSettings, options: BatchOptions) -> list[PlanItem]:
@@ -147,6 +183,19 @@ def build_plan(inv: Inventory, roots: list[Path], settings: EncodeSettings, opti
     items: list[PlanItem] = []
     encoding = options.direction == "encode"
     tag = "drc" if encoding else options.output_format
+    dest_listings: dict[str, dict[str, float]] = {}
+
+    def listing_for(folder: Path) -> dict[str, float]:
+        key = os.path.normcase(os.path.abspath(str(folder)))
+        cached = dest_listings.get(key)
+        if cached is not None:
+            return cached
+        if key in inv.dir_files:
+            cached = dict(inv.dir_files[key])
+        else:
+            cached = _scan_dest_folder(folder)
+        dest_listings[key] = cached
+        return cached
 
     def wanted(entry) -> bool:
         if encoding:
@@ -167,18 +216,19 @@ def build_plan(inv: Inventory, roots: list[Path], settings: EncodeSettings, opti
         owners.setdefault(key, entry.path)
     for entry in entries:
         folder = folder_of(entry)
+        known = listing_for(folder)
         replace_allowed = entry.kind not in NEVER_REPLACED
         key = (folder, entry.kind is FileKind.ZIP, _plain_stem(entry.path, entry.kind, tag).lower())
         existing = _already_converted(entry.path, entry.mtime, entry.kind, tag, folder,
-                                      owns_stem=owners[key] == entry.path)
+                                      owns_stem=owners[key] == entry.path, known_files=known)
         if existing is not None:
             items.append(PlanItem(entry.path, existing, entry.kind, entry.size, entry.mtime, replace_allowed,
                                   skip_reason="already_converted"))
             continue
         if entry.kind is FileKind.ZIP:
-            dst = zip_output_path(entry.path, tag, folder, taken)
+            dst = zip_output_path(entry.path, tag, folder, taken, existing_names=known)
         else:
-            dst = output_path(entry.path, "." + tag, folder, taken)
+            dst = output_path(entry.path, "." + tag, folder, taken, existing_names=known)
         warning = None
         if entry.kind is FileKind.THREEMF:
             warning = "data_loss"
@@ -526,7 +576,11 @@ def run(
         if on_progress is not None:
             on_progress(result)
 
-    workers = min(options.resolved_workers(), len(small))
+    is_nas_batch = any(
+        detect_storage_tier(i.src) == "nas" or detect_storage_tier(i.dst.parent) == "nas"
+        for i in small[:8]
+    )
+    workers = min(options.resolved_workers(nas=is_nas_batch), len(small))
     alone: list[PlanItem] = []  # mémoire insuffisante en parallèle : repris un par un
     suspects: list[PlanItem] = []  # en cours quand un processus de travail est mort
     remaining = list(small)

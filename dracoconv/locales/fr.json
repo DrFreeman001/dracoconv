@@ -487,5 +487,8 @@
   "gui.polyvault.status.installed": "Installé",
   "gui.polyvault.status.missing": "Non détecté",
   "gui.polyvault.not_found": "PolyVault 3D introuvable sur ce poste.",
-  "gui.journal.open_polyvault": "Ouvrir dans PolyVault 3D"
+  "gui.journal.open_polyvault": "Ouvrir dans PolyVault 3D",
+  "reason.cloud_offline": "fichier nuage non téléchargé",
+  "cli.opt.include_zips": "Compare aussi les copies exactes présentes dans les archives ZIP (via CRC-32, sans extraction).",
+  "gui.dupes.include_zips": "Inclure les archives ZIP (copies exactes, sans extraction)"
 }

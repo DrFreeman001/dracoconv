@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
@@ -181,28 +183,46 @@ def _encoded_size(entry: FileEntry, settings: EncodeSettings) -> tuple[int, bool
     return len(data), False, None
 
 
+_ZIP_SAMPLE_MAX_MODELS = 16
+_ZIP_SAMPLE_EXTRAPOLATE_BYTES = 64 << 20
+
+
 def _encoded_zip_size(entry: FileEntry, settings: EncodeSettings) -> tuple[int, bool]:
     """Taille de l'archive après conversion de ses modèles, comparée à l'archive actuelle."""
     size = entry.size
     converted = 0
     with zipfile.ZipFile(long_path(entry.path)) as archive:
-        for info in archive.infolist():
-            if info.is_dir() or info.flag_bits & 0x1:
-                continue
+        model_infos = [
+            info for info in archive.infolist()
+            if not info.is_dir() and not (info.flag_bits & 0x1)
+        ]
+        total_uncomp = sum(i.file_size for i in model_infos)
+        extrapolate = len(model_infos) > _ZIP_SAMPLE_MAX_MODELS and total_uncomp > _ZIP_SAMPLE_EXTRAPOLATE_BYTES
+        measured_infos = model_infos[:_ZIP_SAMPLE_MAX_MODELS] if extrapolate else model_infos
+        delta_measured = 0
+        compress_measured = 0
+        for info in measured_infos:
             data = archive.read(info)
             kind = detect_kind_from_bytes(info.filename, data[:96])
             if kind not in MODEL_KINDS:
                 continue
+            compress_measured += info.compress_size
             try:
                 encoded, _ = encode_bytes(mesh_from_bytes(kind, data), settings)
             except (MeshReadError, EngineError, VerifyError, MemoryError):
                 continue
             if len(encoded) < len(data):
-                size += len(encoded) - info.compress_size
+                delta_measured += len(encoded) - info.compress_size
                 converted += 1
+        if extrapolate and compress_measured > 0:
+            remaining_compress = sum(i.compress_size for i in model_infos[_ZIP_SAMPLE_MAX_MODELS:])
+            ratio_delta = delta_measured / compress_measured
+            size = round(entry.size + delta_measured + remaining_compress * ratio_delta)
+        else:
+            size = entry.size + delta_measured
     if converted == 0 or size >= entry.size:
         return entry.size, True
-    return size, False
+    return max(0, size), False
 
 
 def sampled(
@@ -226,27 +246,42 @@ def sampled(
     measured: dict[tuple[FileKind, int], list[tuple[int, int]]] = {key: [] for key in order}
     no_gain: list[Path] = []
     unreadable: dict[Path, str] = {}
-    total = sum(len(p) for p in picks.values())
+    # Tour par tour : chaque strate reçoit un fichier avant qu'une autre en reçoive un second.
+    schedule: list[tuple[tuple[FileKind, int], FileEntry]] = [
+        (key, picks[key][rank])
+        for rank in range(per_class)
+        for key in order
+        if rank < len(picks[key])
+    ]
+    total = len(schedule)
     done = 0
     started = time.perf_counter()
     out_of_time = False
-    # Tour par tour : chaque strate reçoit un fichier avant qu'une autre en reçoive un second.
-    for rank in range(per_class):
-        for key in order:
-            if rank >= len(picks[key]):
-                continue
+    max_workers = min(4, max(1, (os.cpu_count() or 2) // 2))
+    idx = 0
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        while idx < total:
             if done and (out_of_time or (stop is not None and stop.is_set())):
-                continue
-            entry = picks[key][rank]
-            size, kept, problem = _encoded_size(entry, settings)
-            measured[key].append((entry.size, size))
-            if kept:
-                no_gain.append(entry.path)
-            if problem:
-                unreadable[entry.path] = problem
-            done += 1
-            if on_progress is not None:
-                on_progress(done, total)
+                break
+            if done == 0 or time_budget_s <= 0.0 or (stop is not None and stop.is_set()):
+                wave = schedule[idx:idx + 1]
+            else:
+                wave = schedule[idx:idx + max_workers]
+            idx += len(wave)
+            if len(wave) == 1:
+                results = [_encoded_size(wave[0][1], settings)]
+            else:
+                futures = [pool.submit(_encoded_size, entry, settings) for _, entry in wave]
+                results = [f.result() for f in futures]
+            for (key, entry), (size, kept, problem) in zip(wave, results):
+                measured[key].append((entry.size, size))
+                if kept:
+                    no_gain.append(entry.path)
+                if problem:
+                    unreadable[entry.path] = problem
+                done += 1
+                if on_progress is not None:
+                    on_progress(done, total)
             out_of_time = time.perf_counter() - started >= time_budget_s
 
     by_kind: dict[FileKind, KindProjection] = {}

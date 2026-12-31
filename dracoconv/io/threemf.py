@@ -1,10 +1,12 @@
 """3MF : géométrie seule (y compris projets multi-objets Bambu Studio / OrcaSlicer).
 
 Plateaux, réglages, couleurs et séparation des objets sont perdus lors de la conversion en .drc.
+Lecture XML en streaming (ET.iterparse + extraction rapide <mesh>) pour éviter tout OOM sur gros plateaux.
 """
 from __future__ import annotations
 
 import io
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -14,6 +16,9 @@ import numpy as np
 from ..mesh import Mesh, MeshReadError
 from ._trimesh import load_with_trimesh
 from .paths import long_path
+
+_VERTEX_RE = re.compile(rb'<vertex\s+x="([^"]*)"\s+y="([^"]*)"\s+z="([^"]*)"\s*/>')
+_TRIANGLE_RE = re.compile(rb'<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"[^/>]*/>')
 
 
 def _norm_zip_member(raw: str) -> str:
@@ -43,8 +48,43 @@ def _apply_row_matrix(verts: np.ndarray, mat: np.ndarray) -> np.ndarray:
     return (hom @ mat)[:, :3].astype(np.float32)
 
 
+def _extract_fast_meshes(raw_xml: bytes) -> tuple[bytes, list[tuple[np.ndarray, np.ndarray]]]:
+    """Remplace les blocs <mesh>…</mesh> simples par des repères avant iterparse (10× plus rapide, RAM bornée)."""
+    fast: list[tuple[np.ndarray, np.ndarray]] = []
+    pieces: list[bytes] = []
+    start = 0
+    while (begin := raw_xml.find(b"<mesh>", start)) >= 0:
+        end = raw_xml.find(b"</mesh>", begin)
+        if end < 0:
+            break
+        block = raw_xml[begin + 6:end]
+        split = block.find(b"<triangles")
+        if split >= 0:
+            coords = _VERTEX_RE.findall(block, 0, split)
+            corners = _TRIANGLE_RE.findall(block, split)
+            if (coords and corners
+                    and len(coords) == block.count(b"<vertex ", 0, split)
+                    and len(corners) == block.count(b"<triangle ", split)):
+                try:
+                    v_arr = np.asarray(coords, dtype=np.float64).astype(np.float32).reshape(-1, 3)
+                    f_arr = np.asarray(corners, dtype=np.uint32).reshape(-1, 3)
+                    pieces.append(raw_xml[start:begin])
+                    pieces.append(b'<mesh dcfast="%d"/>' % len(fast))
+                    fast.append((v_arr, f_arr))
+                    start = end + 7
+                    continue
+                except ValueError:
+                    pass
+        pieces.append(raw_xml[start:end + 7])
+        start = end + 7
+    if not fast:
+        return raw_xml, fast
+    pieces.append(raw_xml[start:])
+    return b"".join(pieces), fast
+
+
 def _parse_3mf_package_xml(data: bytes) -> Mesh | None:
-    """Résout les archives 3MF multi-fichiers (Bambu Studio / OrcaSlicer <components p:path=...>)."""
+    """Résout les archives 3MF multi-fichiers (Bambu Studio / OrcaSlicer <components p:path=...>) en streaming."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(data), "r")
     except (zipfile.BadZipFile, OSError):
@@ -65,58 +105,75 @@ def _parse_3mf_package_xml(data: bytes) -> Mesh | None:
             if norm_m == "3d/3dmodel.model" or (not root_member and "/" not in norm_m.replace("3d/", "", 1)):
                 root_member = norm_m
             try:
-                root = ET.fromstring(zf.read(member))
+                info = zf.getinfo(member)
+                # Pour les petits/moyens .model (< 32 Mio), pré-extraction regex ; sinon iterparse pur sur le flux ZIP.
+                if info.file_size <= 32 * 1024 * 1024:
+                    xml_bytes, fast_meshes = _extract_fast_meshes(zf.read(member))
+                    stream = io.BytesIO(xml_bytes)
+                else:
+                    fast_meshes = []
+                    stream = zf.open(member, "r")
             except Exception:
                 continue
 
-            for elem in root.iter():
-                tag = elem.tag.split("}")[-1].lower()
-                if tag == "object":
-                    obj_id = elem.attrib.get("id", "")
-                    if not obj_id:
-                        continue
-                    key = (norm_m, obj_id)
-                    for child in elem:
-                        ctag = child.tag.split("}")[-1].lower()
-                        if ctag == "mesh":
-                            verts: list[tuple[float, float, float]] = []
-                            tris: list[tuple[int, int, int]] = []
-                            for mchild in child:
-                                mtag = mchild.tag.split("}")[-1].lower()
-                                if mtag == "vertices":
-                                    for v in mchild:
-                                        verts.append((float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"])))
-                                elif mtag == "triangles":
-                                    for t in mchild:
-                                        tris.append((int(t.attrib["v1"]), int(t.attrib["v2"]), int(t.attrib["v3"])))
-                            if verts and tris:
-                                meshes_by_key[key] = (
-                                    np.asarray(verts, dtype=np.float32),
-                                    np.asarray(tris, dtype=np.uint32),
-                                )
-                        elif ctag == "components":
-                            clist: list[tuple[str, str, np.ndarray]] = []
-                            for comp in child:
-                                if comp.tag.split("}")[-1].lower() != "component":
-                                    continue
-                                target_id = comp.attrib.get("objectid", "")
-                                if not target_id:
-                                    continue
+            try:
+                cur_obj_id = ""
+                in_build = False
+                verts: list[tuple[float, float, float]] = []
+                tris: list[tuple[int, int, int]] = []
+                clist: list[tuple[str, str, np.ndarray]] = []
+                with stream:
+                    for event, elem in ET.iterparse(stream, events=("start", "end")):
+                        tag = elem.tag.split("}")[-1].lower()
+                        if event == "start":
+                            if tag == "object":
+                                cur_obj_id = elem.attrib.get("id", "")
+                                verts, tris, clist = [], [], []
+                            elif tag == "build" and norm_m == root_member:
+                                in_build = True
+                            continue
+                        if tag == "mesh" and cur_obj_id and "dcfast" in elem.attrib:
+                            idx = int(elem.attrib["dcfast"])
+                            meshes_by_key[(norm_m, cur_obj_id)] = fast_meshes[idx]
+                        elif tag == "vertex" and cur_obj_id:
+                            verts.append((float(elem.attrib["x"]), float(elem.attrib["y"]), float(elem.attrib["z"])))
+                            elem.clear()
+                        elif tag == "triangle" and cur_obj_id:
+                            tris.append((int(elem.attrib["v1"]), int(elem.attrib["v2"]), int(elem.attrib["v3"])))
+                            elem.clear()
+                        elif tag == "component" and cur_obj_id:
+                            target_id = elem.attrib.get("objectid", "")
+                            if target_id:
                                 target_path = norm_m
-                                for ak, av in comp.attrib.items():
+                                for ak, av in elem.attrib.items():
                                     if ak == "path" or ak.endswith("}path"):
                                         target_path = _norm_zip_member(av)
                                         break
-                                clist.append((target_path, target_id, _parse_3mf_matrix(comp.attrib.get("transform"))))
-                            if clist:
-                                comps_by_key[key] = clist
-                elif tag == "build" and norm_m == root_member:
-                    for item in elem:
-                        if item.tag.split("}")[-1].lower() != "item":
-                            continue
-                        oid = item.attrib.get("objectid", "")
-                        if oid:
-                            build_items.append((norm_m, oid, _parse_3mf_matrix(item.attrib.get("transform"))))
+                                clist.append((target_path, target_id, _parse_3mf_matrix(elem.attrib.get("transform"))))
+                            elem.clear()
+                        elif tag == "object":
+                            if cur_obj_id:
+                                key = (norm_m, cur_obj_id)
+                                if verts and tris and key not in meshes_by_key:
+                                    meshes_by_key[key] = (
+                                        np.asarray(verts, dtype=np.float32),
+                                        np.asarray(tris, dtype=np.uint32),
+                                    )
+                                if clist:
+                                    comps_by_key[key] = clist
+                            cur_obj_id = ""
+                            verts, tris, clist = [], [], []
+                            elem.clear()
+                        elif tag == "item" and in_build:
+                            oid = elem.attrib.get("objectid", "")
+                            if oid:
+                                build_items.append((norm_m, oid, _parse_3mf_matrix(elem.attrib.get("transform"))))
+                            elem.clear()
+                        elif tag == "build":
+                            in_build = False
+                            elem.clear()
+            except Exception:
+                continue
 
         out_verts: list[np.ndarray] = []
         out_faces: list[np.ndarray] = []

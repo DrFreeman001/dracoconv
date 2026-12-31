@@ -336,6 +336,8 @@ class ConvertPage(QWidget):
             self._set_status("gui.convert.finished",
                              **{k: summary[k] for k in ("done", "skipped", "failed", "pending")})
         self.journal_changed.emit(self.last_journal)
+        if self.state.inventory is not None:
+            self.state.inventory.dir_files.clear()
         self.refresh_plan()
         self.finished.emit(summary)
         self.running_changed.emit(False)

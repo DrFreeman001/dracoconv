@@ -7,11 +7,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget, QMessageBox, QPushButton, QTreeWidget,
-    QTreeWidgetItem, QVBoxLayout,
+    QCheckBox, QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget, QMessageBox, QPushButton,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
-from ..duplicates import RULES, DuplicateGroup, to_discard
+from ..duplicates import RULES, DuplicateGroup, is_archive_member_path, to_discard
 from ..i18n import format_size, get_language, tr
 from ..io.paths import long_path
 from .explorer import reveal
@@ -38,7 +38,7 @@ def _size_on_disk(path: Path) -> int:
         return 0
 
 
-def search(roots: list[Path], workers: int, on_progress=None, stop=None):
+def search(roots: list[Path], workers: int, include_zips: bool = False, on_progress=None, stop=None):
     """Recense puis compare (exécuté hors du fil de l'interface)."""
     from ..duplicates import KINDS, find_duplicates
     from ..io.sniff import FileKind
@@ -47,7 +47,9 @@ def search(roots: list[Path], workers: int, on_progress=None, stop=None):
     if on_progress is not None:
         on_progress(-1, 0)
     inventory = scan(roots, ScanOptions(kinds=frozenset(KINDS | {FileKind.ZIP}), look_inside_zips=False), stop=stop)
-    return find_duplicates(inventory.entries, workers=workers, on_progress=on_progress, stop=stop)
+    return find_duplicates(
+        inventory.entries, workers=workers, on_progress=on_progress, stop=stop, include_zips=include_zips
+    )
 
 
 class DuplicatesDialog(QDialog):
@@ -80,6 +82,8 @@ class DuplicatesDialog(QDialog):
         top.addWidget(self.folders, 1)
         top.addLayout(folder_buttons)
         top.addLayout(run_buttons)
+        self.include_zips_box = QCheckBox(tr("gui.dupes.include_zips"))
+        self.include_zips_box.setChecked(False)
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
 
@@ -123,6 +127,7 @@ class DuplicatesDialog(QDialog):
         layout.addWidget(intro)
         layout.addWidget(self.folders_label)
         layout.addLayout(top)
+        layout.addWidget(self.include_zips_box)
         layout.addWidget(self.status_label)
         layout.addLayout(rules)
         layout.addWidget(self.tree, 1)
@@ -182,8 +187,10 @@ class DuplicatesDialog(QDialog):
             return
         self.tree.clear()
         self.report = None
-        self._worker = Worker(search, list(self.roots), self.workers, progress_arg="on_progress", stop_arg="stop",
-                              parent=self)
+        self._worker = Worker(
+            search, list(self.roots), self.workers, self.include_zips_box.isChecked(),
+            progress_arg="on_progress", stop_arg="stop", parent=self,
+        )
         self._worker.progress.connect(self._on_progress)
         self._worker.finished_ok.connect(self._on_finished)
         self._worker.failed.connect(self._on_failed)
@@ -331,7 +338,7 @@ class DuplicatesDialog(QDialog):
             return 0
         moved, no_bin = 0, 0
         for item, path in chosen:
-            if not recycle_bin_available(path):
+            if is_archive_member_path(path) or not recycle_bin_available(path):
                 no_bin += 1
                 continue
             try:

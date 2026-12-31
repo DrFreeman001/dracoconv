@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import os
 import re
 import time
@@ -195,6 +196,9 @@ def _open_part(path: Path):
     return open(long_path(path), "wb")
 
 
+_WRITE_CHUNK_BYTES = 1 << 20  # 1 Mio aligné SMB3
+
+
 def write_atomic(dst: Path, data: bytes, mtime: float | None = None) -> None:
     """Écrit dans ``dst.part`` puis renomme ; ne remplace jamais un fichier existant."""
     dst = Path(dst)
@@ -202,18 +206,30 @@ def write_atomic(dst: Path, data: bytes, mtime: float | None = None) -> None:
         raise FileExistsError(str(dst))
     os.makedirs(long_path(dst.parent), exist_ok=True)
     part = dst.with_name(dst.name + ".part")
+    expected_len = len(data)
+    expected_digest = hashlib.blake2b(data, digest_size=32).digest()
     try:
         with _open_part(part) as f:
-            f.write(data)
+            view = memoryview(data)
+            for offset in range(0, expected_len, _WRITE_CHUNK_BYTES):
+                f.write(view[offset:offset + _WRITE_CHUNK_BYTES])
             try:
                 f.flush()
                 os.fsync(f.fileno())
             except (AttributeError, OSError, ValueError):
                 pass
-        # Relecture : le contenu a été vérifié en mémoire, encore faut-il qu'il soit bien sur le disque.
+        # Relecture en streaming par blocs de 1 Mio : vérifie 100 % des octets sans doubler la RAM.
+        actual = hashlib.blake2b(digest_size=32)
+        total_read = 0
         with open(long_path(part), "rb") as f:
-            if f.read() != data:
-                raise VerifyError("le fichier relu diffère de ce qui a été écrit")
+            while True:
+                chunk = f.read(_WRITE_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total_read += len(chunk)
+                actual.update(chunk)
+        if total_read != expected_len or actual.digest() != expected_digest:
+            raise VerifyError("le fichier relu diffère de ce qui a été écrit")
         if mtime is not None:
             os.utime(long_path(part), (mtime, mtime))
         os.rename(long_path(part), long_path(dst))  # échoue si dst est apparu entre-temps
@@ -225,7 +241,13 @@ def write_atomic(dst: Path, data: bytes, mtime: float | None = None) -> None:
         raise
 
 
-def output_path(src: Path, target_ext: str, dest_dir: Path, taken: set[Path]) -> Path:
+def output_path(
+    src: Path,
+    target_ext: str,
+    dest_dir: Path,
+    taken: set[Path],
+    existing_names: set[str] | dict[str, float] | None = None,
+) -> Path:
     """Nom du fichier produit, sans jamais viser un fichier existant ni un nom déjà attribué."""
     src, dest_dir = Path(src), Path(dest_dir)
     stem = src.stem
@@ -238,7 +260,8 @@ def output_path(src: Path, target_ext: str, dest_dir: Path, taken: set[Path]) ->
     counter = 1
     while True:
         for candidate in candidates:
-            if candidate not in taken and not _exists(candidate):
+            already = (candidate.name.lower() in existing_names) if existing_names is not None else _exists(candidate)
+            if candidate not in taken and not already:
                 taken.add(candidate)
                 return candidate
         candidates = [dest_dir / f"{fallback_stem} ({counter}){target_ext}"]
@@ -259,7 +282,8 @@ def _read(path: Path) -> tuple[bytes, float]:
     text = long_path(path)
     with open(text, "rb") as f:
         data = f.read()
-    return data, os.stat(text).st_mtime
+        mtime = os.fstat(f.fileno()).st_mtime
+    return data, mtime
 
 
 def encode_file(
@@ -278,7 +302,7 @@ def encode_file(
             raise FileExistsError(str(dst))
         raw, mtime = _read(src)
         size_before = len(raw)
-        kind = detect_kind(src)
+        kind = detect_kind_from_bytes(src.name, raw[:96])
         lossy = kind in LOSSY_KINDS
         mesh = mesh_from_bytes(kind, raw)
         lossy = lossy or loses_data(mesh, settings) or (kind is FileKind.OBJ and bool(_OBJ_MATERIALS.search(raw)))
@@ -329,7 +353,13 @@ def decode_file(src: Path, dst: Path, fmt: Literal["stl", "obj", "ply"]) -> File
         return _failure(src, exc, size_before, started)
 
 
-def zip_output_path(src: Path, tag: str, dest_dir: Path, taken: set[Path]) -> Path:
+def zip_output_path(
+    src: Path,
+    tag: str,
+    dest_dir: Path,
+    taken: set[Path],
+    existing_names: set[str] | dict[str, float] | None = None,
+) -> Path:
     """``pack.zip`` -> ``pack.<tag>.zip`` ; ``pack.drc.zip`` -> ``pack.<tag>.zip``."""
     src, dest_dir = Path(src), Path(dest_dir)
     stem = src.stem
@@ -339,7 +369,8 @@ def zip_output_path(src: Path, tag: str, dest_dir: Path, taken: set[Path]) -> Pa
     while True:
         name = f"{stem}.{tag}.zip" if counter == 0 else f"{stem} ({counter}).{tag}.zip"
         candidate = dest_dir / name
-        if candidate not in taken and not _exists(candidate):
+        already = (name.lower() in existing_names) if existing_names is not None else _exists(candidate)
+        if candidate not in taken and not already:
             taken.add(candidate)
             return candidate
         counter += 1
